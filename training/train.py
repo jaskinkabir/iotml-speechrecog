@@ -1,7 +1,7 @@
 from classifier import Classifier, gen_conv_block, gen_dense_block
 # Use the TFRecord version from gen_full_dataset
 from gen_full_dataset import get_datasets
-from tf_keras import layers, models, optimizers, losses, metrics, ops
+from tf_keras import layers, models, optimizers, losses, metrics
 import tensorflow as tf
 
 # Load datasets (these are unbatched from get_datasets using TFRecords)
