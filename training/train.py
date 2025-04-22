@@ -38,17 +38,33 @@ else:
 # printer.print(f"Train element spec: {train.element_spec}")
 # printer.print(f"Validation element spec: {val.element_spec}")
 
-P_DROP = 0.2 # Dropout probability, set to 0.0 for no dropout
-L2 = 3e-5
+P_DROP = 0.1
+L2 = 0
 BATCH_SIZE = 64
-VAL_BATCH_SIZE = 512
-LEARNING_RATE = 1e-3
-EPOCHS = 50
-MODEL_NAME = 'big'
+VAL_BATCH_SIZE = 10102 # Entire Dataset
+LEARNING_RATE = 5e-3
+EPOCHS = 150
+MODEL_NAME = 'gradual'
 
 def gen_backbone():
     x = layers.Input(shape=input_shape)
     y = x
+    # Input is 1 channel
+    # Use base 2D Conv to generate 32 channels
+    # Bigger kernel over time vs freq
+    y = gen_conv_block( 
+        conv=layers.Conv2D(
+            filters=32,
+            kernel_size=(5,7),
+            padding='same',
+            kernel_regularizer=regularizers.l2(L2),
+        ),
+        pool=layers.MaxPooling2D((2, 2)),
+        p_drop=P_DROP,
+    )(y)
+
+    # Only stride or pooling, not both
+    # Use 32 channels to eliminate 1x1
     y = gen_conv_block(
         conv=layers.SeparableConv2D(
             filters=32,
@@ -60,23 +76,60 @@ def gen_backbone():
         pool=layers.MaxPooling2D((2, 2)),
         p_drop=P_DROP,
     )(y)
-
+    
+    # Grouped Conv after Separable to gradually collect information
     y = gen_conv_block(
         conv=layers.Conv2D(
             filters=64,
             kernel_size=5,
-            #strides=(2,2),
-            #groups=16,
+            groups=8,
             padding='same',
             kernel_regularizer=regularizers.l2(L2),
         ),
-        pool=layers.MaxPooling2D((2, 2)),
+        #pool=layers.MaxPooling2D((2, 2)),
         p_drop=P_DROP,
+    )(y)
+    
+    # Base conv to collect information
+    y = gen_conv_block(
+        conv=layers.Conv2D(
+            filters=32,
+            kernel_size=5,
+            strides=(2,2),
+            padding='same',
+            kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
+        ),
+        p_drop=P_DROP,
+        #pool=layers.MaxPooling2D((2, 2)),
     )(y)
     
     y = gen_conv_block(
         conv=layers.SeparableConv2D(
-            filters=16,
+            filters=64,
+            kernel_size=5,
+            padding='same',
+            kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
+        ),
+        p_drop=P_DROP,
+        #pool=layers.MaxPooling2D((2, 2)),
+    )(y)
+    
+    y = gen_conv_block(
+        conv=layers.Conv2D(
+            filters=64,
+            kernel_size=5,
+            groups=8,
+            padding='same',
+            kernel_regularizer=regularizers.l2(L2),
+        ),
+        #pool=layers.MaxPooling2D((2, 2)),
+        p_drop=P_DROP,
+    )(y)
+
+    # Base conv to collect information
+    y = gen_conv_block(
+        conv=layers.Conv2D(
+            filters=32,
             kernel_size=5,
             strides=(2,2),
             padding='same',
@@ -112,7 +165,7 @@ model = Classifier(
     metrics=[metrics.SparseCategoricalAccuracy(name='accuracy')],
     optimizer = optimizers.AdamW(
         learning_rate=LEARNING_RATE,
-        weight_decay=L2,
+        #weight_decay=L2,
     ),
 )
 
@@ -140,6 +193,7 @@ hist = model.model.fit(
     use_multiprocessing=True,
     workers = 16,
     verbose=2,
+    max_queue_size=64,
 )
 
 # Optional: Evaluate on test set after training
