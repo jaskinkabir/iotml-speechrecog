@@ -119,7 +119,7 @@ class SaveBestMetCallback(tf_keras.callbacks.Callback):
             self.save_best_met()
             if self.save_best_only:
                 self.model.save(self.save_path)
-                printer.print(f"Model saved to {self.save_path} with {self.monitor}: {self.best_met} on epoch {epoch+1}")
+                printer.print(f"\nModel saved")
         if not self.save_best_only:
             self.model.save(self.save_path)
         

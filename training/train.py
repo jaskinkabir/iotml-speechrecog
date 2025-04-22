@@ -38,30 +38,44 @@ printer.print(f"Train element spec: {train.element_spec}")
 printer.print(f"Validation element spec: {val.element_spec}")
 
 p_drop = 0.0 # Dropout probability, set to 0.0 for no dropout
+l2 = 1e-4
 def gen_backbone():
     x = layers.Input(shape=input_shape)
     #x = layers.Rescaling(1./float(i16max))(x) # Example if using uint16
     y = gen_conv_block(
-        conv=layers.Conv2D(
+        conv=layers.SeparableConv2D(
             filters=32,
             kernel_size=5,
-            #strides=(2,2),
+            strides=(2,2),
             padding='same',
+            kernel_regularizer=tf.keras.regularizers.l2(l2), # Add L2 regularization
         ),
         pool=layers.MaxPooling2D((2, 2)),
     )(x)
-    
+
     y = gen_conv_block(
         conv=layers.Conv2D(
             filters=64,
             kernel_size=5,
-            #strides=(2,2),
-            #groups=4,
+            strides=(2,2),
+            groups=4,
             padding='same',
+            kernel_regularizer=tf.keras.regularizers.l2(l2), # Add L2 regularization
         ),
         pool=layers.MaxPooling2D((2, 2)),
     )(y)
     
+    y = gen_conv_block(
+        conv=layers.Conv2D(
+            filters=32,
+            kernel_size=5,
+            strides=(2,2),
+            padding='same',
+            kernel_regularizer=tf.keras.regularizers.l2(l2), # Add L2 regularization
+        ),
+        #pool=layers.MaxPooling2D((2, 2)),
+    )(y)
+
     # y = gen_conv_block(
     #     conv=layers.Conv2D(
     #         filters=32,
@@ -70,7 +84,7 @@ def gen_backbone():
     #     ),
     #     pool=layers.MaxPooling2D((2, 2)),
     # )(x)
-    
+
     y = layers.GlobalAveragePooling2D()(y)
     return models.Model(inputs=x, outputs=y, name='Backbone')
 
