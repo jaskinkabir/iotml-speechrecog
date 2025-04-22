@@ -41,7 +41,7 @@ def gen_backbone():
             padding='same',
         ),
         pool=layers.MaxPooling2D((2, 2)),
-    )(y)
+    )(x)
     
     y = gen_conv_block(
         conv=layers.Conv2D(
@@ -61,7 +61,7 @@ def gen_backbone():
             strides=(2,2)
         ),
         pool=layers.MaxPooling2D((2, 2)),
-    )(y)
+    )(x)
     
     y = layers.GlobalAveragePooling2D()(y)
     return models.Model(inputs=x, outputs=y)
