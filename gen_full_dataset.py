@@ -1,6 +1,6 @@
 import tensorflow_datasets as tfds
 import tensorflow as tf
-
+import concurrent.futures
 import tf_keras
 import numpy as np
 import os
@@ -44,80 +44,66 @@ def convert_to_specs(
     noise_levels = [0.05, 0.1, 0.15, 0.2, 0.25, .1, .1, .1]
 
 ):
-    # Remove unused cast: tf.cast(0.5*noise_levels*(i16max-i16min), tf.int16)
-    _zero_pad = lambda x: tf.pad(x, [[0, wav_len - tf.shape(x)[0]]], mode='CONSTANT')
-    dataset = dataset.map(lambda x, y: (_zero_pad(x), y), num_parallel_calls=tf.data.AUTOTUNE)
-    print("Finished Padding")
-    if noise_levels is not None:
-        # Filter dataset for augmentation (labels < 10)
-        # Note: We apply augmentation within _augment_sample based on the label,
-        # so filtering the entire dataset beforehand isn't strictly necessary,
-        # but flat_map requires a consistent return type structure.
-        # We will apply flat_map to the whole dataset and handle the conditional logic inside.
-        # noisy_ds = dataset.filter(lambda x, y: tf.less(y, 10), num_parallel_calls=tf.data.AUTOTUNE) # Removed this filter
+    # --- Clipping and Padding ---
+    def clip_and_pad(waveform, label):
+        # Ensure waveform is 1D
+        waveform = tf.ensure_shape(waveform, [None])
+        # Clip to max length
+        waveform = waveform[:wav_len]
+        # Calculate padding
+        pad_len = wav_len - tf.shape(waveform)[0]
+        # Apply zero padding
+        zero_padding = tf.zeros([pad_len], dtype=waveform.dtype)
+        padded_waveform = tf.concat([waveform, zero_padding], 0)
+        # Ensure final shape is exactly wav_len
+        padded_waveform = tf.ensure_shape(padded_waveform, [wav_len])
+        return padded_waveform, label
 
-        # Convert noise levels list to a TensorFlow constant
+    # Apply clipping and padding
+    dataset = dataset.map(clip_and_pad, num_parallel_calls=tf.data.AUTOTUNE)
+    print("Finished Clipping and Padding")
+    print("Finished Padding")
+
+    # --- Augmentation ---
+    if noise_levels is not None:
         noise_levels_tf = tf.constant(noise_levels, dtype=tf.float32)
-        num_noise_levels = tf.shape(noise_levels_tf)[0] # Use tf.shape for dynamic size
+        num_noise_levels = tf.shape(noise_levels_tf)[0]
 
         def _augment_sample(x, y):
-            # x is int16, y is int64
-            if tf.less(y, 10): # Check the label condition
-                # Keep original sample (expand dims for concatenation)
-                original_x = tf.expand_dims(x, 0) # Shape: [1, wav_len], dtype=int16
-                original_y = tf.expand_dims(y, 0) # Shape: [1]
-
-                # --- Generate and scale noise ---
-                # Generate noise in float32
+            # x shape [wav_len], y shape []
+            if tf.less(y, 10):
+                # ... (augmentation logic as before) ...
+                original_x = tf.expand_dims(x, 0)
+                original_y = tf.expand_dims(y, 0)
                 random_noise = tf.random.normal(shape=[num_noise_levels, wav_len], dtype=tf.float32)
-                # Calculate noise magnitude based on levels and int16 max value
                 noise_magnitude = tf.reshape(noise_levels_tf, [num_noise_levels, 1]) * tf.cast(i16max, tf.float32)
-                # Scale the random noise
                 scaled_noise_float = random_noise * noise_magnitude
-                # Cast scaled noise to int16
-                scaled_noise_int16 = tf.cast(scaled_noise_float, tf.int16) # Shape: [N, wav_len]
-
-                # --- Add noise safely ---
-                # Cast original audio and noise to int32 for safe addition
-                original_x_int32 = tf.cast(original_x, tf.int32)       # Shape: [1, wav_len]
-                scaled_noise_int32 = tf.cast(scaled_noise_int16, tf.int32) # Shape: [N, wav_len]
-                # Add using broadcasting: [1, wav_len] + [N, wav_len] -> [N, wav_len]
+                scaled_noise_int16 = tf.cast(scaled_noise_float, tf.int16)
+                original_x_int32 = tf.cast(original_x, tf.int32)
+                scaled_noise_int32 = tf.cast(scaled_noise_int16, tf.int32)
                 noisy_x_int32 = original_x_int32 + scaled_noise_int32
-                # Clip the result to the int16 range
                 noisy_x_clipped_int32 = tf.clip_by_value(noisy_x_int32, i16min, i16max)
-                # Cast back to int16
-                noisy_x = tf.cast(noisy_x_clipped_int32, tf.int16) # Shape: [N, wav_len]
-
-                # Repeat the original label for all noisy versions
-                noisy_y = tf.repeat(y, repeats=num_noise_levels) # Shape: [N]
-
-                # Combine original (int16) and noisy versions (int16)
-                all_x = tf.concat([original_x, noisy_x], axis=0) # Shape: [1 + N, wav_len], dtype=int16
-                all_y = tf.concat([original_y, noisy_y], axis=0) # Shape: [1 + N]
-
-                # Return a dataset from the combined tensors
+                noisy_x = tf.cast(noisy_x_clipped_int32, tf.int16)
+                noisy_y = tf.repeat(y, repeats=num_noise_levels)
+                all_x = tf.concat([original_x, noisy_x], axis=0)
+                all_y = tf.concat([original_y, noisy_y], axis=0)
+                # Returns dataset with elements: (TensorShape([wav_len]), TensorShape([]))
                 return tf.data.Dataset.from_tensor_slices((all_x, all_y))
             else:
-                # Label >= 10, return a dataset with only the original sample
-                # Ensure consistent shape and type (expand dims)
-                # Original x is already int16
+                # Returns dataset with elements: (TensorShape([wav_len]), TensorShape([]))
                 return tf.data.Dataset.from_tensors((x, y))
 
-        # Apply flat_map to the entire dataset
+
+        # Apply flat_map with the output signature
         augmented_ds = dataset.flat_map(_augment_sample)
+        print("Finished Augmentation")
     else:
         augmented_ds = dataset
-        # If noise_levels can be None, ensure the structure matches the output of flat_map.
-        # The flat_map output has elements like (TensorShape([16000]), TensorShape([]))
-        # The original dataset has elements like (TensorShape([None]), TensorShape([])) after padding.
-        # The padded dataset before flat_map has (TensorShape([16000]), TensorShape([])).
-        # So the structure is consistent.
+        print("Skipped Augmentation")
 
-    # Define the spectrogram function
-    # It takes an int16 waveform of fixed length (wav_len)
-    print("Finished Augmentation")
+    # --- Spectrogram Generation using map ---
     def _get_spectrogram(waveform):
-        # Convert waveform to spectrogram
+        # Waveform shape is expected to be [wav_len]
         spectrogram: tf.Tensor = audio_microfrontend_op.audio_microfrontend(
             audio=waveform,
             sample_rate=fsamp,
@@ -125,24 +111,23 @@ def convert_to_specs(
             window_size=window_size_ms,
             window_step=window_stride_ms,
         )
-        #spectrogram = tf.expand_dims(spectrogram, axis=) # Add a channel dimension if needed
-        # Output shape will be [time_steps, n_channels] (e.g., [20, 32])
+        # Output shape [time_steps, n_channels]
         return spectrogram
-    
-    specs = []
-    labels = []
-    ds_iter = iter(augmented_ds)
-    for wav, label in tqdm(
-        ds_iter,
-        desc ="Converting to spectrograms",
-        unit=" samples"
-    ):
-        # Convert the waveform to a spectrogram
-        spec = _get_spectrogram(wav)
-        # Store the spectrogram and label in the tensors
-        specs.append(spec)
-        labels.append(label)
-    return tf.data.Dataset.from_tensor_slices((specs, labels))
+
+    print("Starting spectrogram conversion using tf.data.Dataset.map...")
+    def map_fn(waveform, label):
+        # waveform shape [wav_len], label shape []
+        spectrogram = _get_spectrogram(waveform)
+        # Add channel dimension
+        spectrogram = tf.expand_dims(spectrogram, axis=-1) # Shape: [time_steps, n_channels, 1]
+        return spectrogram, label
+
+
+    spec_ds = augmented_ds.map(map_fn, num_parallel_calls=tf.data.AUTOTUNE)
+
+    print("Finished spectrogram conversion pipeline setup.")
+    # The actual computation happens lazily when the dataset is iterated or saved.
+    return spec_ds
 
 def save_datasets(
     train_ds,
@@ -268,8 +253,11 @@ def get_datasets(
         
         train, val, test, info = download_datasets(data_dir=download_dir)
         # Convert to spectrograms
+        print("Converting Train")
         train = convert_to_specs(train, wav_len, fsamp, n_channels, window_size_ms, window_stride_ms, noise_levels)
+        print("Converting Val")
         val = convert_to_specs(val, wav_len, fsamp, n_channels, window_size_ms, window_stride_ms)
+        print("Converting Test")
         test = convert_to_specs(test, wav_len, fsamp, n_channels, window_size_ms, window_stride_ms)
         # Save the datasets
         save_datasets(train, val, test, train.element_spec, info, save_dir)
