@@ -223,18 +223,36 @@ def load_datasets(save_dir): # Keep batch_size param for potential future use, b
         printer.print(f"Error loading datasets: {e}")
         return None, None, None, None, None
 
-    # Apply post-loading transformations (shuffling, prefetching)
+    # Apply post-loading transformations (shuffling, caching, prefetching)
     # Shuffling should generally be done before batching
     # Apply shuffling here as it operates on individual elements
-    printer.print("Shuffling loaded datasets...")
-    train_ds = train_ds.shuffle(10000) # Adjust buffer size as needed
-    val_ds = val_ds.shuffle(1000)   # Adjust buffer size as needed
+    printer.print("Shuffling, Caching, and Prefetching loaded datasets...")
+    # Use a smaller shuffle buffer if memory is a concern, otherwise 10000 is often fine
+    train_ds = train_ds.shuffle(10000)
+    val_ds = val_ds.shuffle(1000)   # Shuffle validation too for consistency if needed
+
+    # Cache the datasets in memory after shuffling
+    # If the dataset is too large for RAM, consider caching to a file:
+    # train_ds = train_ds.cache(os.path.join(save_dir, 'train_cache'))
+    # val_ds = val_ds.cache(os.path.join(save_dir, 'val_cache'))
+    # test_ds = test_ds.cache(os.path.join(save_dir, 'test_cache')) # Cache test set too if evaluated often
+    # Or omit .cache() if it doesn't fit even on disk cache easily.
+    train_ds = train_ds.cache()
+    val_ds = val_ds.cache()
+    # Optionally cache test_ds if you evaluate it frequently within the same script run
+    # test_ds = test_ds.cache()
+
+
+    # Prefetch after shuffling and caching
+    train_ds = train_ds.prefetch(tf.data.AUTOTUNE)
+    val_ds = val_ds.prefetch(tf.data.AUTOTUNE)
+    test_ds = test_ds.prefetch(tf.data.AUTOTUNE)
 
 
     t_end = time.time()
     printer.print(f"Dataset loading and preparation (excluding batching) finished in {t_end - t_start:.2f} seconds.")
 
-    # Return the loaded, shuffled, prefetched but UNBATCHED datasets and the spec
+    # Return the loaded, shuffled, cached, prefetched but UNBATCHED datasets and the spec
     return train_ds, val_ds, test_ds, loaded_spec, info
 
 def get_datasets(

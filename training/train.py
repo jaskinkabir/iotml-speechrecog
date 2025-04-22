@@ -116,9 +116,10 @@ model = Classifier(
     ),
 )
 
-# Batch and prefetch the datasets, assigning the result back
-train = train.batch(BATCH_SIZE).prefetch(tf.data.AUTOTUNE)
-val = val.batch(VAL_BATCH_SIZE).prefetch(tf.data.AUTOTUNE)
+# Batch the datasets, assigning the result back
+# Caching and prefetching are now handled in load_datasets
+train = train.batch(BATCH_SIZE)
+val = val.batch(VAL_BATCH_SIZE)
 
 save_callback = SaveBestMetCallback(
     save_dir = 'training/checkpoints',
@@ -144,7 +145,10 @@ hist = model.model.fit(
 # Optional: Evaluate on test set after training
 if test is not None:
     printer.print("\nEvaluating on test set...")
-    test = test.batch(VAL_BATCH_SIZE).prefetch(tf.data.AUTOTUNE)
+    # Prefetching for test set is still useful here if not done in load_datasets
+    # If test_ds.cache().prefetch() was added in load_datasets, this can be removed too.
+    # Assuming test_ds.prefetch() was added in load_datasets:
+    test = test.batch(VAL_BATCH_SIZE)
     test_loss, test_acc = model.evaluate(test)
     printer.print(f"Test Loss: {test_loss}, Test Accuracy: {test_acc}")
 
