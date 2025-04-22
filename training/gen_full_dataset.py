@@ -246,6 +246,7 @@ def get_datasets(
 ):
     """
     Get the datasets, either by downloading or loading from disk.
+    Returns train, val, test, spec, info
     """
     train, val, test, spec, info = load_datasets(save_dir)
     if train is None or val is None or test is None:
