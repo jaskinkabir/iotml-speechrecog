@@ -1,13 +1,66 @@
 import tf_keras
 import tensorflow as tf
 from tf_keras import models, layers
+
+def gen_conv_block(
+    conv: tf_keras.layers.Layer,
+    batch_norm: tf_keras.layers.Layer = tf_keras.layers.BatchNormalization(),
+    activation: tf_keras.layers.Layer = tf_keras.layers.ReLU(),
+    pool: tf_keras.layers.Layer = None,
+    p_drop: float = 0.0,
+):
+    """
+    Conv->
+    Batchnorm->
+    Activation (ReLU)->
+    Pooling->
+    Dropout
+    """
+    
+    def block(x):
+        x = conv(x)
+        if batch_norm is not None:
+            x = batch_norm(x)
+        if activation is not None:
+            x = activation(x)
+        if pool is not None:
+            x = pool(x)
+        if p_drop > 0.0:
+            x = layers.Dropout(p_drop)(x)
+        return x
+    return block
+
+def gen_dense_block(
+    units: int,
+    activation: tf_keras.layers.Layer = tf_keras.layers.ReLU(),
+    batch_norm: tf_keras.layers.Layer = tf_keras.layers.BatchNormalization(),
+    p_drop: float = 0.0,
+):
+    """
+    Dense->
+    Batchnorm->
+    Activation (ReLU)->
+    Dropout
+    """
+    def block(x):
+        x = layers.Dense(units)(x)
+        if batch_norm is not None:
+            x = batch_norm(x)
+        if activation is not None:
+            x = activation(x)
+        if p_drop > 0.0:
+            x = layers.Dropout(p_drop)(x)
+        return x
+    return block
+    
+
 class Classifier:
     def __init__(
         self,
         backbone: tf_keras.Model,
         optimizer: tf_keras.optimizers.Optimizer,
         loss: tf_keras.losses.Loss,
-        head: tf_keras.Model = layers.Identity(),
+        head: tf_keras.Model = layers.Identity(trainable=False),
         metrics = None
     ):
         self.backbone = backbone

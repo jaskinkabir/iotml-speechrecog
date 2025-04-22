@@ -1,7 +1,7 @@
-from classifier import Classifier
+from classifier import Classifier, gen_conv_block, gen_dense_block
 # Use the TFRecord version from gen_full_dataset
 from gen_full_dataset import get_datasets
-from tf_keras import layers, models, optimizers, losses, metrics
+from tf_keras import layers, models, optimizers, losses, metrics, ops
 import tensorflow as tf
 
 # Load datasets (these are unbatched from get_datasets using TFRecords)
@@ -29,34 +29,57 @@ print(f"Input shape for model: {input_shape}")
 print(f"Train element spec: {train.element_spec}")
 print(f"Validation element spec: {val.element_spec}")
 
+p_drop = 0.0 # Dropout probability, set to 0.0 for no dropout
+def gen_backbone():
+    x = layers.Input(shape=input_shape)
+    #x = layers.Rescaling(1./float(i16max))(x) # Example if using uint16
+    y = gen_conv_block(
+        conv=layers.SeparableConv2D(
+            filters=32,
+            kernel_size=5,
+            strides=(2,2),
+            padding='same',
+        ),
+        pool=layers.MaxPooling2D((2, 2)),
+    )(y)
+    
+    y = gen_conv_block(
+        conv=layers.Conv2D(
+            filters=64,
+            kernel_size=3,
+            strides=(2,2),
+            groups=4,
+            padding='same',
+        ),
+        pool=layers.MaxPooling2D((2, 2)),
+    )(y)
+    
+    y = gen_conv_block(
+        conv=layers.Conv2D(
+            filters=32,
+            kernel_size=5,
+            strides=(2,2)
+        ),
+        pool=layers.MaxPooling2D((2, 2)),
+    )(y)
+    
+    y = layers.GlobalAveragePooling2D()(y)
+    return models.Model(inputs=x, outputs=y)
 
-backbone = models.Sequential([
-    layers.Input(shape=input_shape),
-    # Add a Rescaling layer if spectrograms are uint16 and need normalization
-    # layers.Rescaling(1./float(i16max)), # Example if using uint16
-    layers.Conv2D(32, 5),
-    layers.BatchNormalization(),
-    layers.ReLU(),
-    layers.MaxPooling2D((2, 2)),
-
-    layers.Conv2D(64, 5),
-    layers.BatchNormalization(),
-    layers.ReLU(),
-    layers.MaxPooling2D((2, 2)),
-
-
-    layers.GlobalAveragePooling2D(),
-], name="backbone")
-
-head = models.Sequential([
-    # Input shape for the head will be the output shape of the backbone's Flatten layer
-    layers.Dense(64, activation='relu'),
-    layers.Dense(12) # Assuming 12 output classes based on info or label_list
-], name="head")
+def gen_head():
+    x = layers.Input()
+    y = gen_dense_block(
+        units=64,
+        activation=layers.ReLU(),
+        batch_norm=layers.BatchNormalization(),
+        p_drop=p_drop,
+    )(x)
+    y = layers.Dense(12)(y) # Assuming 12 output classes based on info or label_list
+    return models.Model(inputs=x, outputs=y)
 
 model = Classifier(
-    backbone=backbone,
-    head=head,
+    backbone=gen_backbone(),
+    head=gen_head(),
     # Use SparseCategoricalCrossentropy instance
     loss=losses.SparseCategoricalCrossentropy(from_logits=True),
     # Use Accuracy instance or string 'accuracy'
@@ -65,15 +88,12 @@ model = Classifier(
 )
 
 # Batch and prefetch the datasets, assigning the result back
-BATCH_SIZE = 64
-VAL_BATCH_SIZE = 128 # Can be different from training batch size
+BATCH_SIZE = 256
+VAL_BATCH_SIZE = 512 # Can be different from training batch size
 train = train.batch(BATCH_SIZE).prefetch(tf.data.AUTOTUNE)
 val = val.batch(VAL_BATCH_SIZE).prefetch(tf.data.AUTOTUNE)
 
-print(f"Batched train dataset spec: {train.element_spec}")
-print(f"Batched validation dataset spec: {val.element_spec}")
-
-
+model.model.summary()
 model.fit(
     fit_kwargs = {
         'x' : train,
