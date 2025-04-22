@@ -8,7 +8,7 @@ class Classifier:
         optimizer: tf_keras.optimizers.Optimizer,
         loss: tf_keras.losses.Loss,
         head: tf_keras.Model = layers.Identity(),
-        metrics: list[tf_keras.metrics.Metric] = None
+        metrics = None
     ):
         self.backbone = backbone
         self.head = head
