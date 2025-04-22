@@ -1,11 +1,16 @@
 import tf_keras
 import tensorflow as tf
 from tf_keras import models, layers
+from jutils import ColorPrinter, Colors
+import pathlib
+import os
+
+printer = ColorPrinter(color=Colors.MAGENTA)
 
 def gen_conv_block(
     conv: tf_keras.layers.Layer,
-    batch_norm: tf_keras.layers.Layer = tf_keras.layers.BatchNormalization(),
-    activation: tf_keras.layers.Layer = tf_keras.layers.ReLU(),
+    batch_norm: tf_keras.layers.Layer = tf_keras.layers.BatchNormalization,
+    activation: tf_keras.layers.Layer = tf_keras.layers.ReLU,
     pool: tf_keras.layers.Layer = None,
     p_drop: float = 0.0,
 ):
@@ -20,9 +25,9 @@ def gen_conv_block(
     def block(x):
         x = conv(x)
         if batch_norm is not None:
-            x = batch_norm(x)
+            x = batch_norm()(x)
         if activation is not None:
-            x = activation(x)
+            x = activation()(x)
         if pool is not None:
             x = pool(x)
         if p_drop > 0.0:
@@ -32,8 +37,8 @@ def gen_conv_block(
 
 def gen_dense_block(
     units: int,
-    activation: tf_keras.layers.Layer = tf_keras.layers.ReLU(),
-    batch_norm: tf_keras.layers.Layer = tf_keras.layers.BatchNormalization(),
+    activation: tf_keras.layers.Layer = tf_keras.layers.ReLU,
+    batch_norm: tf_keras.layers.Layer = tf_keras.layers.BatchNormalization,
     p_drop: float = 0.0,
 ):
     """
@@ -52,7 +57,73 @@ def gen_dense_block(
             x = layers.Dropout(p_drop)(x)
         return x
     return block
-    
+
+
+class SaveBestMetCallback(tf_keras.callbacks.Callback):
+    def __init__(
+        self,
+        save_dir: str,
+        best_met_file: str,
+        model_file: str,
+        reset_best_met: bool = False,
+        monitor: str = 'val_accuracy',
+        mode: str = 'max',
+        save_best_only: bool = True,
+        initial_value_threshold: float = 0.0,
+        default_value: float = 0.0,
+    ):
+        super().__init__()
+        self.save_dir = save_dir
+        self.best_met_file = best_met_file
+        self.model_file = model_file
+        self.reset_best_met = reset_best_met
+        self.monitor = monitor
+        self.mode = mode
+        self.save_best_only = save_best_only
+        self.initial_value_threshold = initial_value_threshold
+        
+        self.best_met_path = os.path.join(self.save_dir, self.best_met_file)
+        self.save_path = os.path.join(self.save_dir, self.model_file)
+        
+        # Create the directory if it doesn't exist
+        pathlib.Path(self.save_dir).mkdir(parents=True, exist_ok=True)
+        
+        if reset_best_met:
+            self.best_met = default_value
+            self.save_best_met()
+        else:
+            self.read_best_met()
+        
+    def save_best_met(self):
+        with open(self.best_met_path, 'w') as f:
+            f.write(str(self.best_met))
+            
+    def read_best_met(self):
+        try:
+            with open(self.best_met_path, 'r') as f:
+                self.best_met = float(f.read())
+        except FileNotFoundError:
+            self.best_met = 0
+            self.save_best_met()
+
+    def on_epoch_end(self, epoch, logs=None):
+        current = logs.get(self.monitor)
+        if self.mode == 'max':
+            is_current_better = current > self.initial_value_threshold and current > self.best_met
+        elif self.mode == 'min':
+            is_current_better = current < self.initial_value_threshold and current < self.best_met
+        else:
+            raise ValueError("Mode must be either 'max' or 'min'")
+        if is_current_better:
+            self.best_met = current
+            self.save_best_met()
+            if self.save_best_only:
+                self.model.save(self.save_path)
+                printer.print(f"Model saved to {self.save_path} with {self.monitor}: {self.best_met} on epoch {epoch+1}")
+        if not self.save_best_only:
+            self.model.save(self.save_path)
+        
+        
 
 class Classifier:
     def __init__(
@@ -111,43 +182,6 @@ class Classifier:
             metrics=self.metrics,
             jit_compile=True,
         )
-    def fit(
-        self,
-        save_path = None,
-        best_path = 'training/bestacc.txt',
-        reset_best_acc = False,
-        stop_patience = 10,
-        fit_kwargs = {},
-        ):
-        checkpoint_callback = lambda: None
-        if reset_best_acc:
-            best_accuracy = 0
-        else:
-            with open(best_path, 'r+') as f:    
-                best_accuracy = float(f.read())
-        if save_path is not None:
-            checkpoint_callback = tf_keras.callbacks.ModelCheckpoint(
-                save_path,
-                save_best_only=False,
-                # monitor='val_accuracy',
-                # mode='max',
-                # initial_value_threshold=best_accuracy
-            )
-        early_stop = tf_keras.callbacks.EarlyStopping(
-            monitor='val_accuracy',
-            patience=stop_patience,
-            mode='max'
-        )
-
-        
-        hist = self.model.fit(**fit_kwargs, callbacks=[])
-        
-        # best_accuracy_new = max(hist.history['val_accuracy'])
-        # print(f"Best Validation Accuracy: {best_accuracy_new}")
-        # if best_accuracy_new > best_accuracy:
-        #     with open(best_path, 'w+') as f:
-        #         f.write(str(best_accuracy_new))
-        # return hist
         
     def evaluate(self, *args, **kwargs):
         return self.model.evaluate(*args, **kwargs)

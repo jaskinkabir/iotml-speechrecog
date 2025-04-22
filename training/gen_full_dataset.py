@@ -12,6 +12,9 @@ from enum import Enum
 from tqdm import tqdm
 import time
 from tensorflow.lite.experimental.microfrontend.python.ops import audio_microfrontend_op 
+from jutils import ColorPrinter, Colors
+printer = ColorPrinter(Colors.GREEN)
+
 i16min = -2**15
 i16max = 2**15 - 1
 
@@ -61,8 +64,8 @@ def convert_to_specs(
 
     # Apply clipping and padding
     dataset = dataset.map(clip_and_pad, num_parallel_calls=tf.data.AUTOTUNE)
-    print("Finished Clipping and Padding")
-    print("Finished Padding")
+    printer.print("Finished Clipping and Padding")
+    printer.print("Finished Padding")
 
     # --- Augmentation ---
     if noise_levels is not None:
@@ -96,10 +99,10 @@ def convert_to_specs(
 
         # Apply flat_map with the output signature
         augmented_ds = dataset.flat_map(_augment_sample)
-        print("Finished Augmentation")
+        printer.print("Finished Augmentation")
     else:
         augmented_ds = dataset
-        print("Skipped Augmentation")
+        printer.print("Skipped Augmentation")
 
     # --- Spectrogram Generation using map ---
     def _get_spectrogram(waveform):
@@ -114,7 +117,7 @@ def convert_to_specs(
         # Output shape [time_steps, n_channels]
         return spectrogram
 
-    print("Starting spectrogram conversion using tf.data.Dataset.map...")
+    printer.print("Starting spectrogram conversion using tf.data.Dataset.map...")
     def map_fn(waveform, label):
         # waveform shape [wav_len], label shape []
         spectrogram = _get_spectrogram(waveform)
@@ -125,7 +128,7 @@ def convert_to_specs(
 
     spec_ds = augmented_ds.map(map_fn, num_parallel_calls=tf.data.AUTOTUNE)
 
-    print("Finished spectrogram conversion pipeline setup.")
+    printer.print("Finished spectrogram conversion pipeline setup.")
     # The actual computation happens lazily when the dataset is iterated or saved.
     return spec_ds
 
@@ -138,7 +141,7 @@ def save_datasets(
     save_dir='data/speech_commands_processed',
 ):
     """Saves the processed datasets and element spec."""
-    print(f"\nSaving datasets to {save_dir}...")
+    printer.print(f"\nSaving datasets to {save_dir}...")
     pathlib.Path(save_dir).mkdir(parents=True, exist_ok=True)
 
     train_save_path = os.path.join(save_dir, 'train')
@@ -147,28 +150,28 @@ def save_datasets(
     spec_save_path = os.path.join(save_dir, 'element_spec.pkl')
     info_save_path = os.path.join(save_dir, 'info.pkl')
 
-    print(f"Saving training dataset to {train_save_path}...")
+    printer.print(f"Saving training dataset to {train_save_path}...")
     tf.data.Dataset.save(train_ds, train_save_path)
-    print(f"Saving validation dataset to {val_save_path}...")
+    printer.print(f"Saving validation dataset to {val_save_path}...")
     tf.data.Dataset.save(val_ds, val_save_path)
-    print(f"Saving test dataset to {test_save_path}...")
+    printer.print(f"Saving test dataset to {test_save_path}...")
     tf.data.Dataset.save(test_ds, test_save_path)
 
-    print(f"Saving element spec to {spec_save_path}...")
+    printer.print(f"Saving element spec to {spec_save_path}...")
     with open(spec_save_path, 'wb') as f:
         pickle.dump(element_spec, f)
     
-    print(f"Saving dataset info to {info_save_path}...")
+    printer.print(f"Saving dataset info to {info_save_path}...")
     with open(info_save_path, 'wb') as f:
         pickle.dump(info, f)
     
     
     
-    print("Saved successfully.")
+    printer.print("Saved successfully.")
 
 def load_datasets(save_dir): # Keep batch_size param for potential future use, but don't apply it here
     """Loads preprocessed datasets from disk. Datasets are returned unbatched."""
-    print(f"\nLoading processed datasets from {save_dir}...")
+    printer.print(f"\nLoading processed datasets from {save_dir}...")
     t_start = time.time()
 
     train_save_path = os.path.join(save_dir, 'train')
@@ -178,58 +181,58 @@ def load_datasets(save_dir): # Keep batch_size param for potential future use, b
     info_save_path = os.path.join(save_dir, 'info.pkl')
 
     if not all(os.path.exists(p) for p in [train_save_path, val_save_path, test_save_path, spec_save_path, info_save_path]):
-        print("Error: Not all required dataset files/spec file found.")
+        printer.print("Error: Not all required dataset files/spec file found.")
         return None, None, None, None, None
     # Load dataset info
     try:
         with open(info_save_path, 'rb') as f:
             info = pickle.load(f)
-        print("Loaded dataset info from pickle.")
+        printer.print("Loaded dataset info from pickle.")
     except Exception as e:
-        print(f"Warning: Error loading dataset info from pickle: {e}")
+        printer.print(f"Warning: Error loading dataset info from pickle: {e}")
         info = None
     # Load element spec separately (for return value, not for loading)
     loaded_spec = None
     try:
         with open(spec_save_path, 'rb') as f:
             loaded_spec = pickle.load(f)
-        print("Loaded element spec from pickle.")
+        printer.print("Loaded element spec from pickle.")
     except Exception as e:
-        print(f"Warning: Error loading element spec from pickle: {e}")
+        printer.print(f"Warning: Error loading element spec from pickle: {e}")
         # Continue loading datasets, TF might infer the spec
 
     # Load datasets without explicitly passing the pickled spec
     try:
-        print("Loading training dataset...")
+        printer.print("Loading training dataset...")
         # Let TF infer the spec from saved data
         train_ds = tf.data.Dataset.load(train_save_path)
-        print("Loading validation dataset...")
+        printer.print("Loading validation dataset...")
         val_ds = tf.data.Dataset.load(val_save_path)
-        print("Loading test dataset...")
+        printer.print("Loading test dataset...")
         test_ds = tf.data.Dataset.load(test_save_path)
-        print("Datasets loaded successfully.")
+        printer.print("Datasets loaded successfully.")
         # Verify the inferred spec if the pickled one was loaded
         if loaded_spec and train_ds.element_spec != loaded_spec:
-             print("Warning: Inferred element spec differs from pickled spec.")
-             print(f"  Inferred: {train_ds.element_spec}")
-             print(f"  Pickled:  {loaded_spec}")
+             printer.print("Warning: Inferred element spec differs from pickled spec.")
+             printer.print(f"  Inferred: {train_ds.element_spec}")
+             printer.print(f"  Pickled:  {loaded_spec}")
              # Use the inferred spec from the loaded dataset as it's more likely correct
              loaded_spec = train_ds.element_spec
 
     except Exception as e:
-        print(f"Error loading datasets: {e}")
+        printer.print(f"Error loading datasets: {e}")
         return None, None, None, None, None
 
     # Apply post-loading transformations (shuffling, prefetching)
     # Shuffling should generally be done before batching
     # Apply shuffling here as it operates on individual elements
-    print("Shuffling loaded datasets...")
+    printer.print("Shuffling loaded datasets...")
     train_ds = train_ds.shuffle(10000) # Adjust buffer size as needed
     val_ds = val_ds.shuffle(1000)   # Adjust buffer size as needed
 
 
     t_end = time.time()
-    print(f"Dataset loading and preparation (excluding batching) finished in {t_end - t_start:.2f} seconds.")
+    printer.print(f"Dataset loading and preparation (excluding batching) finished in {t_end - t_start:.2f} seconds.")
 
     # Return the loaded, shuffled, prefetched but UNBATCHED datasets and the spec
     return train_ds, val_ds, test_ds, loaded_spec, info
@@ -250,22 +253,22 @@ def get_datasets(
     """
     train, val, test, spec, info = load_datasets(save_dir)
     if train is None or val is None or test is None:
-        print("Datasets not found or loading failed. Downloading new datasets...")
+        printer.print("Datasets not found or loading failed. Downloading new datasets...")
         
         train, val, test, info = download_datasets(data_dir=download_dir)
         # Convert to spectrograms
-        print("Converting Train")
+        printer.print("Converting Train")
         train = convert_to_specs(train, wav_len, fsamp, n_channels, window_size_ms, window_stride_ms, noise_levels)
-        print("Converting Val")
+        printer.print("Converting Val")
         val = convert_to_specs(val, wav_len, fsamp, n_channels, window_size_ms, window_stride_ms)
-        print("Converting Test")
+        printer.print("Converting Test")
         test = convert_to_specs(test, wav_len, fsamp, n_channels, window_size_ms, window_stride_ms)
         # Save the datasets
         save_datasets(train, val, test, train.element_spec, info, save_dir)
-        print("Datasets downloaded and saved successfully.")
+        printer.print("Datasets downloaded and saved successfully.")
         return train, val, test, train.element_spec, info
     else:
-        print("Datasets loaded successfully from disk.")
+        printer.print("Datasets loaded successfully from disk.")
         return train, val, test, spec, info
     
 
@@ -273,9 +276,9 @@ train, val, test, spec, info = get_datasets()
 
 
 for spec, label in train.take(1):
-    print(f"Spec shape: {spec.shape}, Label: {label.numpy()}")
+    printer.print(f"Spec shape: {spec.shape}, Label: {label.numpy()}")
     # Check the shape of the spectrogram and label
     # Check the dtype of the spectrogram
-    print(f"Spectrogram dtype: {spec.dtype}")
+    printer.print(f"Spectrogram dtype: {spec.dtype}")
     # Check the range of values in the spectrogram
-    print(f"Spectrogram min: {tf.reduce_min(spec).numpy()}, max: {tf.reduce_max(spec).numpy()}")
+    printer.print(f"Spectrogram min: {tf.reduce_min(spec).numpy()}, max: {tf.reduce_max(spec).numpy()}")
