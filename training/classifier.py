@@ -4,6 +4,7 @@ from tf_keras import models, layers
 from jutils import ColorPrinter, Colors
 import pathlib
 import os
+import time
 
 printer = ColorPrinter(color=Colors.MAGENTA)
 
@@ -36,7 +37,7 @@ def gen_conv_block(
     return block
 
 def gen_dense_block(
-    units: int,
+    dense: tf_keras.layers.Layer,
     activation: tf_keras.layers.Layer = tf_keras.layers.ReLU,
     batch_norm: tf_keras.layers.Layer = tf_keras.layers.BatchNormalization,
     p_drop: float = 0.0,
@@ -48,11 +49,11 @@ def gen_dense_block(
     Dropout
     """
     def block(x):
-        x = layers.Dense(units)(x)
+        x = dense(x)
         if batch_norm is not None:
-            x = batch_norm(x)
+            x = batch_norm()(x)
         if activation is not None:
-            x = activation(x)
+            x = activation()(x)
         if p_drop > 0.0:
             x = layers.Dropout(p_drop)(x)
         return x
@@ -95,6 +96,7 @@ class SaveBestMetCallback(tf_keras.callbacks.Callback):
             self.read_best_met()
         
     def save_best_met(self):
+        printer.print(f" Best Met: {self.best_met:2f}")
         with open(self.best_met_path, 'w') as f:
             f.write(str(self.best_met))
             
@@ -105,8 +107,10 @@ class SaveBestMetCallback(tf_keras.callbacks.Callback):
         except FileNotFoundError:
             self.best_met = 0
             self.save_best_met()
+        printer.print(f"Best metric read: {self.best_met}")
 
     def on_epoch_end(self, epoch, logs=None):
+        start = time.perf_counter()
         current = logs.get(self.monitor)
         if self.mode == 'max':
             is_current_better = current > self.initial_value_threshold and current > self.best_met
@@ -119,10 +123,11 @@ class SaveBestMetCallback(tf_keras.callbacks.Callback):
             self.save_best_met()
             if self.save_best_only:
                 self.model.save(self.save_path)
-                printer.print(f"\nModel saved")
+                #printer.print(f" Model saved")
+                #printer.print(f" Save Time: {time.perf_counter() - start:.3f}s")
         if not self.save_best_only:
             self.model.save(self.save_path)
-        
+            #printer.print(f" Save Time: {time.perf_counter() - start:.3f}s")
         
 
 class Classifier:
