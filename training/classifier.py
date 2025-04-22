@@ -2,12 +2,56 @@ import tf_keras
 import tensorflow as tf
 from tf_keras import models, layers
 class Classifier:
-    def __init__(self, model: tf_keras.Model, optimizer: tf_keras.optimizers.Optimizer, loss: tf_keras.losses.Loss, metrics: tf_keras.metrics.Metric):
-        self.model = model
+    def __init__(
+        self,
+        backbone: tf_keras.Model,
+        optimizer: tf_keras.optimizers.Optimizer,
+        loss: tf_keras.losses.Loss,
+        head: tf_keras.Model = layers.Identity(),
+        metrics: list[tf_keras.metrics.Metric] = None
+    ):
+        self.backbone = backbone
+        self.head = head
         self.optimizer = optimizer
         self.loss = loss
         self.metrics = metrics
 
+        self.model = models.Sequential([
+            backbone,
+            head
+        ])
+        
+        self.model.compile(
+            optimizer=self.optimizer,
+            loss=self.loss,
+            metrics=self.metrics,
+            jit_compile=True,
+        )
+    def replace_head(self, new_head: tf_keras.Model):
+        """
+        Replace the head of the model with a new head.
+        """
+        self.head = new_head
+        self.model = models.Sequential([
+            self.backbone,
+            self.head
+        ])
+        
+        self.model.compile(
+            optimizer=self.optimizer,
+            loss=self.loss,
+            metrics=self.metrics,
+            jit_compile=True,
+        )
+    def freeze_backbone(self):
+        """
+        Freeze the backbone of the model.
+        """
+        self.backbone.trainable = False
+        self.model = models.Sequential([
+            self.backbone,
+            self.head
+        ])
         self.model.compile(
             optimizer=self.optimizer,
             loss=self.loss,
