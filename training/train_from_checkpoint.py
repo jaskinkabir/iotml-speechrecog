@@ -1,4 +1,4 @@
-from classifier import Classifier, gen_conv_block, gen_dense_block, SaveBestMetCallback
+from classifier import TransferableModel, gen_conv_block, gen_dense_block, SaveBestMetCallback
 # Use the TFRecord version from gen_full_dataset
 from gen_full_dataset import get_datasets
 from tf_keras import layers, models, optimizers, losses, metrics, regularizers
@@ -53,7 +53,7 @@ CHECKPOINT_DIR = 'training/checkpoints' # Base directory for all checkpoints
 
 # Load the model using Classifier.from_dir
 try:
-    model = Classifier.from_dir(
+    model = TransferableModel.from_dir(
         checkpoint_dir=CHECKPOINT_DIR, # Pass the base directory
         model_name=MODEL_NAME,    # Pass the specific model name
         optimizer=optimizers.Adam(learning_rate=LEARNING_RATE),

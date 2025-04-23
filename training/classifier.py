@@ -2,72 +2,70 @@ import tf_keras
 import tensorflow as tf
 from tf_keras import models, layers
 from jutils import ColorPrinter, Colors, assert_dir, assert_file
-import pathlib
 import os
-import time
-import json # Import json
 from savebestmetcallback import SaveBestMetCallback
 
 
 printer = ColorPrinter(color=Colors.MAGENTA)
 
+def gen_conv_block(
+    conv: tf_keras.layers.Layer,
+    batch_norm: tf_keras.layers.Layer = tf_keras.layers.BatchNormalization,
+    activation: tf_keras.layers.Layer = tf_keras.layers.ReLU,
+    pool: tf_keras.layers.Layer = None,
+    p_drop: float = 0.0,
+):
+    """
+    Conv->
+    Batchnorm->
+    Activation (ReLU)->
+    Pooling->
+    Dropout
+    """
+    
+    def block(x):
+        x = conv(x)
+        if batch_norm is not None:
+            x = batch_norm()(x)
+        if activation is not None:
+            x = activation()(x)
+        if pool is not None:
+            x = pool(x)
+        if p_drop > 0.0:
+            x = layers.Dropout(p_drop)(x)
+        return x
+    return block
+
+def gen_dense_block(
+    dense: tf_keras.layers.Layer,
+    activation: tf_keras.layers.Layer = tf_keras.layers.ReLU,
+    batch_norm: tf_keras.layers.Layer = tf_keras.layers.BatchNormalization,
+    p_drop: float = 0.0,
+):
+    """
+    Dense->
+    Batchnorm->
+    Activation (ReLU)->
+    Dropout
+    """
+    def block(x):
+        x = dense(x)
+        if batch_norm is not None:
+            x = batch_norm()(x)
+        if activation is not None:
+            x = activation()(x)
+        if p_drop > 0.0:
+            x = layers.Dropout(p_drop)(x)
+        return x
+    return block
 
 
-class Classifier:
-    @classmethod
-    def gen_conv_block(
-        cls,
-        conv: tf_keras.layers.Layer,
-        batch_norm: tf_keras.layers.Layer = tf_keras.layers.BatchNormalization,
-        activation: tf_keras.layers.Layer = tf_keras.layers.ReLU,
-        pool: tf_keras.layers.Layer = None,
-        p_drop: float = 0.0,
-    ):
-        """
-        Conv->
-        Batchnorm->
-        Activation (ReLU)->
-        Pooling->
-        Dropout
-        """
-        
-        def block(x):
-            x = conv(x)
-            if batch_norm is not None:
-                x = batch_norm()(x)
-            if activation is not None:
-                x = activation()(x)
-            if pool is not None:
-                x = pool(x)
-            if p_drop > 0.0:
-                x = layers.Dropout(p_drop)(x)
-            return x
-        return block
-
-    @classmethod
-    def gen_dense_block(
-        cls,
-        dense: tf_keras.layers.Layer,
-        activation: tf_keras.layers.Layer = tf_keras.layers.ReLU,
-        batch_norm: tf_keras.layers.Layer = tf_keras.layers.BatchNormalization,
-        p_drop: float = 0.0,
-    ):
-        """
-        Dense->
-        Batchnorm->
-        Activation (ReLU)->
-        Dropout
-        """
-        def block(x):
-            x = dense(x)
-            if batch_norm is not None:
-                x = batch_norm()(x)
-            if activation is not None:
-                x = activation()(x)
-            if p_drop > 0.0:
-                x = layers.Dropout(p_drop)(x)
-            return x
-        return block
+class TransferableModel:
+    """
+    A class that handles creation and training of a two part model consisting of a backbone and a head.
+    The head can be replaced and the backbone can be frozen.
+    """
+    
     @classmethod
     def from_dir(
         cls,
@@ -113,6 +111,7 @@ class Classifier:
         model_name: str = '',
         printer_color = Colors.MAGENTA,
     ):
+        
         self.printer = ColorPrinter(color=printer_color)
         self.backbone = backbone
         self.head = head
@@ -169,8 +168,6 @@ class Classifier:
         """
         # Create the callback
         save_callback = SaveBestMetCallback(
-            backbone=self.backbone,
-            head=self.head,
             model_name=self.model_name, # Already handled above
             **callback_kwargs
         )

@@ -1,13 +1,9 @@
-from classifier import Classifier, gen_conv_block, gen_dense_block, SaveBestMetCallback
-# Use the TFRecord version from gen_full_dataset
+from classifier import TransferableModel, gen_conv_block, gen_dense_block
 from gen_full_dataset import get_datasets
 from tf_keras import layers, models, optimizers, losses, metrics, regularizers
 import tensorflow as tf
 import time
 from jutils import ColorPrinter, Colors
-import json
-import os
-import pathlib
 
 
 printer = ColorPrinter(color=Colors.BLUE)
@@ -47,7 +43,7 @@ BATCH_SIZE = 64
 VAL_BATCH_SIZE = 10102 # Entire Dataset
 LEARNING_RATE = 5e-4
 EPOCHS = 50
-MODEL_NAME = 'gradual'
+MODEL_NAME = 'learnpool'
 
 def gen_backbone():
     x = layers.Input(shape=input_shape)
@@ -149,7 +145,18 @@ def gen_backbone():
         #pool=layers.MaxPooling2D((2, 2)),
     )(y)
 
-    y = layers.GlobalAveragePooling2D()(y)
+    y = gen_conv_block( # Global Average Pool with learnable weights
+        conv=layers.Conv2D(
+            filters=32,
+            kernel_size=2,
+            padding='valid',
+            kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
+            name = "GlobalWAvgPool"
+        ),
+        p_drop=0.0,
+        #pool=layers.MaxPooling2D((2, 2)),
+    )(y)
+    y= layers.Flatten()(y)
     return models.Model(inputs=x, outputs=y, name='Backbone')
 
 def gen_head(in_shape):
@@ -166,7 +173,7 @@ def gen_head(in_shape):
     return models.Model(inputs=x, outputs=y, name='Head')
 backbone = gen_backbone()
 head = gen_head(backbone.output_shape[1:]) # Use the output shape of the backbone
-model = Classifier(
+model = TransferableModel(
     backbone=backbone,
     head=head,
     model_name=MODEL_NAME,
