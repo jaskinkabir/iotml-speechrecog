@@ -63,9 +63,10 @@ def gen_dense_block(
 class SaveBestMetCallback(tf_keras.callbacks.Callback):
     def __init__(
         self,
+        backbone: tf_keras.Model,
+        head: tf_keras.Model,
         save_dir: str,
-        best_met_file: str,
-        model_file: str,
+        model_name: str,
         reset_best_met: bool = False,
         monitor: str = 'val_accuracy',
         mode: str = 'max',
@@ -75,16 +76,18 @@ class SaveBestMetCallback(tf_keras.callbacks.Callback):
     ):
         super().__init__()
         self.save_dir = save_dir
-        self.best_met_file = best_met_file
-        self.model_file = model_file
+        self.model_name = model_name
+        self.backbone = backbone
+        self.head = head
         self.reset_best_met = reset_best_met
         self.monitor = monitor
         self.mode = mode
         self.save_best_only = save_best_only
         self.initial_value_threshold = initial_value_threshold
         
-        self.best_met_path = os.path.join(self.save_dir, self.best_met_file)
-        self.save_path = os.path.join(self.save_dir, self.model_file)
+        self.best_met_path = os.path.join(self.save_dir, f'{self.model_name}_best_met.txt')
+        self.backbone_path = os.path.join(self.save_dir, f'{self.model_name}_backbone.h5')
+        self.head_path = os.path.join(self.save_dir, f'{self.model_name}_head.h5')
         
         # Create the directory if it doesn't exist
         pathlib.Path(self.save_dir).mkdir(parents=True, exist_ok=True)
@@ -94,6 +97,10 @@ class SaveBestMetCallback(tf_keras.callbacks.Callback):
             self.save_best_met()
         else:
             self.read_best_met()
+        
+    def save_model(self):
+        self.backbone.save(self.backbone_path)
+        self.head.save(self.head_path)
         
     def save_best_met(self):
         printer.print(f" Best Met: {self.best_met:2f}")
@@ -110,7 +117,7 @@ class SaveBestMetCallback(tf_keras.callbacks.Callback):
         printer.print(f"Best metric read: {self.best_met}")
 
     def on_epoch_end(self, epoch, logs=None):
-        start = time.perf_counter()
+        #start = time.perf_counter()
         current = logs.get(self.monitor)
         if self.mode == 'max':
             is_current_better = current > self.initial_value_threshold and current > self.best_met
@@ -122,28 +129,64 @@ class SaveBestMetCallback(tf_keras.callbacks.Callback):
             self.best_met = current
             self.save_best_met()
             if self.save_best_only:
-                self.model.save(self.save_path)
+                self.save_model()
                 #printer.print(f" Model saved")
                 #printer.print(f" Save Time: {time.perf_counter() - start:.3f}s")
         if not self.save_best_only:
-            self.model.save(self.save_path)
+            self.save_model()
             #printer.print(f" Save Time: {time.perf_counter() - start:.3f}s")
         
 
 class Classifier:
+    
+    @classmethod
+    def from_dir(
+        cls,
+        model_dir: str,
+        model_name: str,
+        optimizer: tf_keras.optimizers.Optimizer,
+        loss: tf_keras.losses.Loss,
+        metrics = None,
+    ):
+        """
+        Load a model from a directory.
+        """
+        
+        head_path = os.path.join(model_dir, f'{model_name}_head.h5')
+        if not os.path.exists(head_path):
+            raise FileNotFoundError(f"Head file not found at {head_path}")
+        backbone_path = os.path.join(model_dir, f'{model_name}_backbone.h5')
+        if not os.path.exists(backbone_path):
+            raise FileNotFoundError(f"Backbone file not found at {backbone_path}")
+
+        # Load the model
+        backbone = models.load_model(backbone_path)
+        head = models.load_model(head_path)
+        return cls(
+            backbone=backbone,
+            head=head,
+            optimizer=optimizer,
+            loss=loss,
+            metrics=metrics,
+            model_name = model_name,
+        )
+    
+    
     def __init__(
         self,
         backbone: tf_keras.Model,
         optimizer: tf_keras.optimizers.Optimizer,
         loss: tf_keras.losses.Loss,
         head: tf_keras.Model = layers.Identity(trainable=False),
-        metrics = None
+        metrics = None,
+        model_name: str = '',
     ):
         self.backbone = backbone
         self.head = head
         self.optimizer = optimizer
         self.loss = loss
         self.metrics = metrics
+        self.model_name = model_name
 
         self.model = models.Sequential([
             backbone,
@@ -187,6 +230,22 @@ class Classifier:
             metrics=self.metrics,
             jit_compile=True,
         )
+    def fit(self, callback_kwargs, fit_kwargs):
+        """
+        Fit the model.
+        """
+        # Create the callback
+        save_callback = SaveBestMetCallback(
+            backbone=self.backbone,
+            head=self.head,
+            model_name=self.model_name,
+            **callback_kwargs
+        )
+        
+        # Fit the model
+        hist = self.model.fit(callbacks=[save_callback], **fit_kwargs)
+        
+        return hist
         
     def evaluate(self, *args, **kwargs):
         return self.model.evaluate(*args, **kwargs)

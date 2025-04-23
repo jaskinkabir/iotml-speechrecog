@@ -14,14 +14,14 @@ P_DROP = 0.1 # Keep dropout consistent if needed
 L2 = 1e-5    # Keep regularization consistent
 BATCH_SIZE = 64
 VAL_BATCH_SIZE = 10102 # Or keep original VAL_BATCH_SIZE if preferred
-CONTINUED_LEARNING_RATE = 5e-3 # Lower learning rate for fine-tuning
-CONTINUED_EPOCHS = 150 # Number of *additional* epochs to train
-MODEL_NAME = 'big' # Should match the model being loaded
+CONTINUED_LEARNING_RATE = 5e-5 # Lower learning rate for fine-tuning
+PREVIOUS_EPOCHS = 16 # Number of epochs already trained before this continuation
+CONTINUED_EPOCHS = 50 # Number of *additional* epochs to train
+MODEL_NAME = 'gradual' # Should match the model being loaded
 CHECKPOINT_DIR = 'training/checkpoints'
 MODEL_FILENAME = f'{MODEL_NAME}.h5'
 BEST_MET_FILENAME = f'best_met_{MODEL_NAME}.txt'
 MODEL_LOAD_PATH = os.path.join(CHECKPOINT_DIR, MODEL_FILENAME)
-PREVIOUS_EPOCHS = 50 # Number of epochs already trained before this continuation
 
 # --- Load Data ---
 printer.print("Loading datasets...")

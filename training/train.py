@@ -5,6 +5,7 @@ from tf_keras import layers, models, optimizers, losses, metrics, regularizers
 import tensorflow as tf
 import time
 from jutils import ColorPrinter, Colors
+import json
 
 
 printer = ColorPrinter(color=Colors.BLUE)
@@ -43,7 +44,7 @@ L2 = 0
 BATCH_SIZE = 64
 VAL_BATCH_SIZE = 10102 # Entire Dataset
 LEARNING_RATE = 5e-3
-EPOCHS = 150
+EPOCHS = 3
 MODEL_NAME = 'gradual'
 
 def gen_backbone():
@@ -159,7 +160,7 @@ head = gen_head(backbone.output_shape[1:]) # Use the output shape of the backbon
 model = Classifier(
     backbone=backbone,
     head=head,
-    # Use SparseCategoricalCrossentropy instance
+    model_name=MODEL_NAME,
     loss=losses.SparseCategoricalCrossentropy(from_logits=True),
     # Use Accuracy instance or string 'accuracy'
     metrics=[metrics.SparseCategoricalAccuracy(name='accuracy')],
@@ -174,27 +175,34 @@ model = Classifier(
 train = train.batch(BATCH_SIZE)
 val = val.batch(VAL_BATCH_SIZE)
 
-save_callback = SaveBestMetCallback(
-    save_dir = 'training/checkpoints',
-    best_met_file=f'best_met_{MODEL_NAME}.txt',
-    model_file=f'{MODEL_NAME}.h5',
-)
-
 
 end_setup = time.perf_counter()
 printer.print(f"Model setup time: {end_setup - end_dataloading:.2f} seconds")
 printer.print(f"Total Setup time: {end_setup - start:.2f} seconds")
 model.model.summary(expand_nested=True)
-hist = model.model.fit(
-    train,
-    validation_data=val,
-    epochs=EPOCHS,
-    callbacks=[save_callback],
-    use_multiprocessing=True,
-    workers = 16,
-    verbose=2,
-    max_queue_size=64,
+hist = model.fit(
+    fit_kwargs={
+        'x': train,
+        'validation_data': val,
+        'epochs': EPOCHS,
+        'use_multiprocessing': True,
+        'workers': 16,
+        'verbose': 2,
+        'max_queue_size': 64,
+    },
+    callback_kwargs={
+        'save_dir': 'training/checkpoints',
+        'reset_best_met': True, # Reset best metric for new training
+    }
 )
+
+history = hist.history
+with open(f'training/checkpoints/{MODEL_NAME}_history.json', 'w') as f:
+    json.dump(history, f, indent=4)
+printer.print(f"Training history saved to checkpoints/{MODEL_NAME}_history.json")
+
+
+
 
 # Optional: Evaluate on test set after training
 if test is not None:
