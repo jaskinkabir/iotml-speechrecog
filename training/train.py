@@ -6,6 +6,8 @@ import tensorflow as tf
 import time
 from jutils import ColorPrinter, Colors
 import json
+import os
+import pathlib
 
 
 printer = ColorPrinter(color=Colors.BLUE)
@@ -40,11 +42,11 @@ else:
 # printer.print(f"Validation element spec: {val.element_spec}")
 
 P_DROP = 0.1
-L2 = 0
+L2 = 1e-5
 BATCH_SIZE = 64
 VAL_BATCH_SIZE = 10102 # Entire Dataset
-LEARNING_RATE = 5e-3
-EPOCHS = 3
+LEARNING_RATE = 5e-4
+EPOCHS = 50
 MODEL_NAME = 'gradual'
 
 def gen_backbone():
@@ -197,9 +199,15 @@ hist = model.fit(
 )
 
 history = hist.history
-with open(f'training/checkpoints/{MODEL_NAME}_history.json', 'w') as f:
+# Define the directory where model artifacts are saved
+save_subdir = os.path.join('training/checkpoints', MODEL_NAME)
+# Ensure the directory exists (though the callback should have created it)
+pathlib.Path(save_subdir).mkdir(parents=True, exist_ok=True)
+# Define the full path for the history file
+history_path = os.path.join(save_subdir, 'history.json')
+with open(history_path, 'w') as f:
     json.dump(history, f, indent=4)
-printer.print(f"Training history saved to checkpoints/{MODEL_NAME}_history.json")
+printer.print(f"Training history saved to {history_path}")
 
 
 

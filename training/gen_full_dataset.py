@@ -44,8 +44,8 @@ def convert_to_specs(
     n_channels = 32,
     window_size_ms = 64,
     window_stride_ms = 48,
-    noise_levels = [0.05, 0.1, 0.15, 0.2, 0.25, .1, .1, .1]
-
+    noise_levels = [0.05, 0.1, 0.15, 0.2, 0.25, .1, .1, .1],
+    max_label = 9,
 ):
     # --- Clipping and Padding ---
     def clip_and_pad(waveform, label):
@@ -74,7 +74,7 @@ def convert_to_specs(
 
         def _augment_sample(x, y):
             # x shape [wav_len], y shape []
-            if tf.less(y, 10):
+            if tf.less(y, max_label+1):
                 # ... (augmentation logic as before) ...
                 original_x = tf.expand_dims(x, 0)
                 original_y = tf.expand_dims(y, 0)

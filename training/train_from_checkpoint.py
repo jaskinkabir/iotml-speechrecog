@@ -1,32 +1,21 @@
-from classifier import Classifier, gen_conv_block, gen_dense_block, SaveBestMetCallback # Need SaveBestMetCallback
-from gen_full_dataset import get_datasets # Need to load data
+from classifier import Classifier, gen_conv_block, gen_dense_block, SaveBestMetCallback
+# Use the TFRecord version from gen_full_dataset
+from gen_full_dataset import get_datasets
 from tf_keras import layers, models, optimizers, losses, metrics, regularizers
 import tensorflow as tf
 import time
-import os
 from jutils import ColorPrinter, Colors
+import json
+import os
+import pathlib
 
-printer = ColorPrinter(color=Colors.CYAN)
 
-# --- Configuration ---
-# Match the original training setup where needed, adjust others for continued training
-P_DROP = 0.1 # Keep dropout consistent if needed
-L2 = 1e-5    # Keep regularization consistent
-BATCH_SIZE = 64
-VAL_BATCH_SIZE = 10102 # Or keep original VAL_BATCH_SIZE if preferred
-CONTINUED_LEARNING_RATE = 5e-5 # Lower learning rate for fine-tuning
-PREVIOUS_EPOCHS = 16 # Number of epochs already trained before this continuation
-CONTINUED_EPOCHS = 50 # Number of *additional* epochs to train
-MODEL_NAME = 'gradual' # Should match the model being loaded
-CHECKPOINT_DIR = 'training/checkpoints'
-MODEL_FILENAME = f'{MODEL_NAME}.h5'
-BEST_MET_FILENAME = f'best_met_{MODEL_NAME}.txt'
-MODEL_LOAD_PATH = os.path.join(CHECKPOINT_DIR, MODEL_FILENAME)
+printer = ColorPrinter(color=Colors.BLUE)
 
-# --- Load Data ---
-printer.print("Loading datasets...")
+
+
+# Load datasets (these are unbatched from get_datasets using TFRecords)
 start = time.perf_counter()
-# Use the same dataset loading function
 train, val, test, spec, info = get_datasets()
 end_dataloading = time.perf_counter()
 printer.print(f"Dataset loading time: {end_dataloading - start:.2f} seconds")
@@ -34,74 +23,145 @@ if train is None:
     printer.print("Failed to load datasets. Exiting.")
     exit()
 
-# Batch the datasets (prefetching/caching is handled in get_datasets)
-train = train.batch(BATCH_SIZE)
-val = val.batch(VAL_BATCH_SIZE)
-if test is not None:
-    test = test.batch(VAL_BATCH_SIZE) # Batch test set if it exists
+# Ensure spec is correctly unpacked if it's a tuple
+if isinstance(spec, tuple):
+    input_shape = spec[0].shape # Spectrogram shape is the first element
+else:
+    # Handle cases where spec might not be a tuple (though it should be)
+    # This might indicate an issue in how the spec was saved/loaded
+    printer.print(f"Warning: Unexpected element_spec format: {spec}")
+    # Attempt to get shape assuming it's a TensorSpec directly (less robust)
+    try:
+        input_shape = spec.shape
+    except AttributeError:
+        printer.print("Error: Cannot determine input shape from element_spec.")
+        exit()
 
-# --- Load Model ---
-printer.print(f"Loading model from: {MODEL_LOAD_PATH}")
-if not os.path.exists(MODEL_LOAD_PATH):
-    printer.print(f"Error: Model file not found at {MODEL_LOAD_PATH}. Exiting.")
+# printer.print(f"Input shape for model: {input_shape}")
+# printer.print(f"Train element spec: {train.element_spec}")
+# printer.print(f"Validation element spec: {val.element_spec}")
+
+P_DROP = 0.1
+L2 = 1e-5
+BATCH_SIZE = 64
+VAL_BATCH_SIZE = 10102 # Entire Dataset
+LEARNING_RATE = 5e-4
+STOP_EPOCH = 0
+EPOCHS = 50
+MODEL_NAME = 'gradual'
+CHECKPOINT_DIR = 'training/checkpoints' # Base directory for all checkpoints
+
+# Load the model using Classifier.from_dir
+try:
+    model = Classifier.from_dir(
+        model_dir=CHECKPOINT_DIR, # Pass the base directory
+        model_name=MODEL_NAME,    # Pass the specific model name
+        optimizer=optimizers.Adam(learning_rate=LEARNING_RATE),
+        loss=losses.SparseCategoricalCrossentropy(from_logits=True),
+        metrics=[
+            metrics.SparseCategoricalAccuracy(name='accuracy'),
+            metrics.SparseCategoricalCrossentropy(name='loss'),
+        ],
+    )
+    printer.print(f"Successfully loaded model '{MODEL_NAME}' from {os.path.join(CHECKPOINT_DIR, MODEL_NAME)}")
+    # Determine initial epoch if necessary, e.g., by loading history.json
+    # history_path = os.path.join(CHECKPOINT_DIR, MODEL_NAME, 'history.json')
+    # if os.path.exists(history_path):
+    #     with open(history_path, 'r') as f:
+    #         existing_history = json.load(f)
+    #         # Assuming history keys are lists of metrics per epoch
+    #         initial_epoch = len(existing_history.get('loss', []))
+    #         printer.print(f"Resuming training from epoch {initial_epoch}")
+    # else:
+    #     initial_epoch = 0 # Start from scratch if no history found
+    # For simplicity, using STOP_EPOCH as initial_epoch for now as per original logic
+    initial_epoch = STOP_EPOCH
+
+
+except FileNotFoundError as e:
+    printer.print(f"Error loading model: {e}", color=Colors.RED)
+    printer.print("Cannot continue training from checkpoint. Exiting.")
+    exit()
+except Exception as e:
+    printer.print(f"An unexpected error occurred during model loading: {e}", color=Colors.RED)
     exit()
 
-# Load the entire model saved previously
-# Keras should automatically handle standard layers and optimizers.
-# If you had custom layers/objects *within* the saved model structure
-# (not just the wrapper or callbacks), you'd need custom_objects arg.
-loaded_model = models.load_model(MODEL_LOAD_PATH)
-printer.print("Model loaded successfully.")
 
-# --- Compile Loaded Model ---
-# Re-compile the model. This is necessary to set the potentially new
-# learning rate or other optimizer parameters for continued training.
-# Keras usually loads the optimizer state, but recompiling ensures
-# the configuration is exactly as intended for the next phase.
-loaded_model.compile(
-    optimizer=optimizers.AdamW(
-        learning_rate=CONTINUED_LEARNING_RATE, # Use the potentially lower LR
-        weight_decay=L2, # Keep weight decay consistent
-    ),
-    # Keep the same loss and metrics as original training
-    loss=losses.SparseCategoricalCrossentropy(from_logits=True),
-    metrics=[metrics.SparseCategoricalAccuracy(name='accuracy')],
-    jit_compile=True, # Keep JIT compile if used before
-)
-printer.print(f"Model recompiled with LR={CONTINUED_LEARNING_RATE}")
+# Compile the loaded model (already done in from_dir and __init__)
+# model.model.compile(...) # Not needed if compile is handled within Classifier
 
-# --- Setup Callback ---
-# Use the same callback, it will read the existing best metric value
-save_callback = SaveBestMetCallback(
-    save_dir=CHECKPOINT_DIR,
-    best_met_file=BEST_MET_FILENAME,
-    model_file=MODEL_FILENAME, # Continue saving to the same file
-    reset_best_met=False # IMPORTANT: Do not reset the best metric
-)
+# Batch the datasets, assigning the result back
+# Caching and prefetching are now handled in load_datasets
+train = train.batch(BATCH_SIZE)
+val = val.batch(VAL_BATCH_SIZE)
 
-# --- Continue Training ---
+
 end_setup = time.perf_counter()
-printer.print(f"Model loading and setup time: {end_setup - end_dataloading:.2f} seconds")
+printer.print(f"Model setup time: {end_setup - end_dataloading:.2f} seconds")
 printer.print(f"Total Setup time: {end_setup - start:.2f} seconds")
-loaded_model.summary(expand_nested=True)
-
-printer.print(f"Continuing training for {CONTINUED_EPOCHS} epochs...")
-hist = loaded_model.fit(
-    train,
-    validation_data=val,
-    epochs=CONTINUED_EPOCHS, # Train for the specified additional epochs
-    callbacks=[save_callback],
-    use_multiprocessing=True, # Keep settings consistent
-    workers=16,
-    verbose=2,
-    max_queue_size=64, # Keep settings consistent
-    initial_epoch=PREVIOUS_EPOCHS # Optional: If you know exactly how many epochs ran before
+model.model.summary(expand_nested=True)
+hist = model.fit(
+    fit_kwargs={
+        'x': train,
+        'validation_data': val,
+        'initial_epoch': initial_epoch, # Use determined initial epoch
+        'epochs': EPOCHS,
+        'use_multiprocessing': True,
+        'workers': 16,
+        'verbose': 2,
+        'max_queue_size': 64,
+    },
+    callback_kwargs={
+        'save_dir': CHECKPOINT_DIR, # Pass the base directory
+        'model_name': MODEL_NAME,   # Pass the model name for the callback
+        'reset_best_met': False, # Keep the best metric from previous training
+    }
 )
 
-# --- Final Evaluation (Optional) ---
-if test is not None:
-    printer.print("\nEvaluating on test set after continued training...")
-    test_loss, test_acc = loaded_model.evaluate(test)
-    printer.print(f"Final Test Loss: {test_loss}, Final Test Accuracy: {test_acc}")
+history = hist.history
 
-printer.print("Training continuation script finished.")
+# Load existing history if it exists and append new history
+save_subdir = os.path.join(CHECKPOINT_DIR, MODEL_NAME)
+history_path = os.path.join(save_subdir, 'history.json')
+full_history = {}
+
+try:
+    if os.path.exists(history_path):
+        with open(history_path, 'r') as f:
+            full_history = json.load(f)
+            # Ensure keys exist and are lists before extending
+            for key, value in history.items():
+                if key in full_history and isinstance(full_history[key], list):
+                    full_history[key].extend(value)
+                else:
+                    full_history[key] = value # Initialize if key missing or not a list
+    else:
+        full_history = history # Use new history if file doesn't exist
+except json.JSONDecodeError:
+    printer.print(f"Warning: Could not decode existing history file at {history_path}. Overwriting.", color=Colors.YELLOW)
+    full_history = history
+except Exception as e:
+    printer.print(f"Warning: Error reading history file {history_path}: {e}. Overwriting.", color=Colors.YELLOW)
+    full_history = history
+
+
+# Save the combined history
+pathlib.Path(save_subdir).mkdir(parents=True, exist_ok=True) # Ensure dir exists
+with open(history_path, 'w') as f:
+    json.dump(full_history, f, indent=4)
+printer.print(f"Training history saved to {history_path}")
+
+
+# Optional: Evaluate on test set after training
+if test is not None:
+    printer.print("\nEvaluating on test set...")
+    # Prefetching for test set is still useful here if not done in load_datasets
+    # If test_ds.cache().prefetch() was added in load_datasets, this can be removed too.
+    # Assuming test_ds.prefetch() was added in load_datasets:
+    test = test.batch(VAL_BATCH_SIZE)
+    test_loss, test_acc = model.evaluate(test)
+    printer.print(f"Test Loss: {test_loss}, Test Accuracy: {test_acc}")
+
+
+
+

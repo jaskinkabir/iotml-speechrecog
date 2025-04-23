@@ -65,7 +65,7 @@ class SaveBestMetCallback(tf_keras.callbacks.Callback):
         self,
         backbone: tf_keras.Model,
         head: tf_keras.Model,
-        save_dir: str,
+        save_dir: str, # Base directory for checkpoints
         model_name: str,
         reset_best_met: bool = False,
         monitor: str = 'val_accuracy',
@@ -75,7 +75,7 @@ class SaveBestMetCallback(tf_keras.callbacks.Callback):
         default_value: float = 0.0,
     ):
         super().__init__()
-        self.save_dir = save_dir
+        # self.save_dir = save_dir # Keep original base dir if needed elsewhere, otherwise remove
         self.model_name = model_name
         self.backbone = backbone
         self.head = head
@@ -84,36 +84,41 @@ class SaveBestMetCallback(tf_keras.callbacks.Callback):
         self.mode = mode
         self.save_best_only = save_best_only
         self.initial_value_threshold = initial_value_threshold
-        
-        self.best_met_path = os.path.join(self.save_dir, f'{self.model_name}_best_met.txt')
-        self.backbone_path = os.path.join(self.save_dir, f'{self.model_name}_backbone.h5')
-        self.head_path = os.path.join(self.save_dir, f'{self.model_name}_head.h5')
-        
-        # Create the directory if it doesn't exist
-        pathlib.Path(self.save_dir).mkdir(parents=True, exist_ok=True)
-        
+
+        # Define the specific directory for this model's artifacts
+        self.model_save_dir = os.path.join(save_dir, self.model_name)
+
+        # Update paths to point inside the model-specific directory with new filenames
+        self.best_met_path = os.path.join(self.model_save_dir, 'best_met.txt')
+        self.backbone_path = os.path.join(self.model_save_dir, 'backbone.keras')
+        self.head_path = os.path.join(self.model_save_dir, 'head.keras')
+
+        # Create the model-specific directory if it doesn't exist
+        pathlib.Path(self.model_save_dir).mkdir(parents=True, exist_ok=True)
+
         if reset_best_met:
             self.best_met = default_value
             self.save_best_met()
         else:
             self.read_best_met()
-        
+
     def save_model(self):
         self.backbone.save(self.backbone_path)
         self.head.save(self.head_path)
-        
+
     def save_best_met(self):
-        printer.print(f" Best Met: {self.best_met:2f}")
+        printer.print(f"Save bestmet: {self.best_met}")
         with open(self.best_met_path, 'w') as f:
             f.write(str(self.best_met))
-            
+
     def read_best_met(self):
         try:
             with open(self.best_met_path, 'r') as f:
                 self.best_met = float(f.read())
         except FileNotFoundError:
-            self.best_met = 0
-            self.save_best_met()
+            # If the best_met file doesn't exist, initialize and save it
+            self.best_met = self.initial_value_threshold # Or default_value depending on desired logic
+            self.save_best_met() # This also creates the directory if needed
         printer.print(f"Best metric read: {self.best_met}")
 
     def on_epoch_end(self, epoch, logs=None):
@@ -142,25 +147,41 @@ class Classifier:
     @classmethod
     def from_dir(
         cls,
-        model_dir: str,
+        model_dir: str, # Base directory for checkpoints
         model_name: str,
         optimizer: tf_keras.optimizers.Optimizer,
         loss: tf_keras.losses.Loss,
         metrics = None,
     ):
         """
-        Load a model from a directory.
+        Load a model from a directory. Assumes model files are in model_dir/model_name/
         """
-        
-        head_path = os.path.join(model_dir, f'{model_name}_head.h5')
+        # Define the specific directory where this model's artifacts are stored
+        model_subdir = os.path.join(model_dir, model_name)
+
+        # Update paths to look inside the model-specific directory with new filenames
+        head_path = os.path.join(model_subdir, 'head.keras')
         if not os.path.exists(head_path):
-            raise FileNotFoundError(f"Head file not found at {head_path}")
-        backbone_path = os.path.join(model_dir, f'{model_name}_backbone.h5')
+            # Try .h5 for backward compatibility if needed, otherwise remove this block
+            # head_path_h5 = os.path.join(model_subdir, 'head.h5')
+            # if os.path.exists(head_path_h5):
+            #     head_path = head_path_h5
+            # else:
+                raise FileNotFoundError(f"Head file not found at {head_path}")
+
+        backbone_path = os.path.join(model_subdir, 'backbone.keras')
         if not os.path.exists(backbone_path):
-            raise FileNotFoundError(f"Backbone file not found at {backbone_path}")
+            # Try .h5 for backward compatibility if needed, otherwise remove this block
+            # backbone_path_h5 = os.path.join(model_subdir, 'backbone.h5')
+            # if os.path.exists(backbone_path_h5):
+            #     backbone_path = backbone_path_h5
+            # else:
+                raise FileNotFoundError(f"Backbone file not found at {backbone_path}")
 
         # Load the model
+        printer.print(f"Loading backbone from: {backbone_path}")
         backbone = models.load_model(backbone_path)
+        printer.print(f"Loading head from: {head_path}")
         head = models.load_model(head_path)
         return cls(
             backbone=backbone,
@@ -249,10 +270,6 @@ class Classifier:
         
     def evaluate(self, *args, **kwargs):
         return self.model.evaluate(*args, **kwargs)
-    def save(self, path):
-        self.model.save(path)
-    def load(self, path):
-        self.model = models.load_model(path)
         
 
 class TPRFPR(tf_keras.metrics.Metric):
