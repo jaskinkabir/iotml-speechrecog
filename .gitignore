@@ -1,1 +1,5 @@
 data/
+__pyache__/
+*.pyc
+*.pyo
+*.pyd

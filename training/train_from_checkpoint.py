@@ -118,40 +118,6 @@ hist = model.fit(
     }
 )
 
-history = hist.history
-
-# Load existing history if it exists and append new history
-save_subdir = os.path.join(CHECKPOINT_DIR, MODEL_NAME)
-history_path = os.path.join(save_subdir, 'history.json')
-full_history = {}
-
-try:
-    if os.path.exists(history_path):
-        with open(history_path, 'r') as f:
-            full_history = json.load(f)
-            # Ensure keys exist and are lists before extending
-            for key, value in history.items():
-                if key in full_history and isinstance(full_history[key], list):
-                    full_history[key].extend(value)
-                else:
-                    full_history[key] = value # Initialize if key missing or not a list
-    else:
-        full_history = history # Use new history if file doesn't exist
-except json.JSONDecodeError:
-    printer.print(f"Warning: Could not decode existing history file at {history_path}. Overwriting.", color=Colors.YELLOW)
-    full_history = history
-except Exception as e:
-    printer.print(f"Warning: Error reading history file {history_path}: {e}. Overwriting.", color=Colors.YELLOW)
-    full_history = history
-
-
-# Save the combined history
-pathlib.Path(save_subdir).mkdir(parents=True, exist_ok=True) # Ensure dir exists
-with open(history_path, 'w') as f:
-    json.dump(full_history, f, indent=4)
-printer.print(f"Training history saved to {history_path}")
-
-
 # Optional: Evaluate on test set after training
 if test is not None:
     printer.print("\nEvaluating on test set...")

@@ -55,12 +55,13 @@ def gen_backbone():
     # Input is 1 channel
     # Use base 2D Conv to generate 32 channels
     # Bigger kernel over time vs freq
-    y = gen_conv_block( 
+    y = gen_conv_block(  #Conv0
         conv=layers.Conv2D(
             filters=32,
             kernel_size=(5,7),
             padding='same',
             kernel_regularizer=regularizers.l2(L2),
+            name = "Conv0"
         ),
         pool=layers.MaxPooling2D((2, 2)),
         p_drop=P_DROP,
@@ -68,13 +69,14 @@ def gen_backbone():
 
     # Only stride or pooling, not both
     # Use 32 channels to eliminate 1x1
-    y = gen_conv_block(
+    y = gen_conv_block( #Sconv0
         conv=layers.SeparableConv2D(
             filters=32,
             kernel_size=5,
             #strides=(2,2),
             padding='same',
             kernel_regularizer=regularizers.l2(L2),
+            name = "SepConv0"
         ),
         pool=layers.MaxPooling2D((2, 2)),
         p_drop=P_DROP,
@@ -88,6 +90,7 @@ def gen_backbone():
             groups=8,
             padding='same',
             kernel_regularizer=regularizers.l2(L2),
+            name = "GroupConv0"
         ),
         #pool=layers.MaxPooling2D((2, 2)),
         p_drop=P_DROP,
@@ -101,6 +104,7 @@ def gen_backbone():
             strides=(2,2),
             padding='same',
             kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
+            name = "Conv1"
         ),
         p_drop=P_DROP,
         #pool=layers.MaxPooling2D((2, 2)),
@@ -112,6 +116,7 @@ def gen_backbone():
             kernel_size=5,
             padding='same',
             kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
+            name = "SepConv1"   
         ),
         p_drop=P_DROP,
         #pool=layers.MaxPooling2D((2, 2)),
@@ -124,6 +129,7 @@ def gen_backbone():
             groups=8,
             padding='same',
             kernel_regularizer=regularizers.l2(L2),
+            name = "GroupConv1"
         ),
         #pool=layers.MaxPooling2D((2, 2)),
         p_drop=P_DROP,
@@ -137,6 +143,7 @@ def gen_backbone():
             strides=(2,2),
             padding='same',
             kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
+            name = "Conv2"
         ),
         p_drop=P_DROP,
         #pool=layers.MaxPooling2D((2, 2)),
@@ -194,23 +201,9 @@ hist = model.fit(
     },
     callback_kwargs={
         'save_dir': 'training/checkpoints',
-        'reset_best_met': True, # Reset best metric for new training
+                'reset_best_met': True, # Reset best metric for new training
     }
 )
-
-history = hist.history
-# Define the directory where model artifacts are saved
-save_subdir = os.path.join('training/checkpoints', MODEL_NAME)
-# Ensure the directory exists (though the callback should have created it)
-pathlib.Path(save_subdir).mkdir(parents=True, exist_ok=True)
-# Define the full path for the history file
-history_path = os.path.join(save_subdir, 'history.json')
-with open(history_path, 'w') as f:
-    json.dump(history, f, indent=4)
-printer.print(f"Training history saved to {history_path}")
-
-
-
 
 # Optional: Evaluate on test set after training
 if test is not None:

@@ -5,6 +5,7 @@ from jutils import ColorPrinter, Colors
 import pathlib
 import os
 import time
+import json # Import json
 
 printer = ColorPrinter(color=Colors.MAGENTA)
 
@@ -84,6 +85,7 @@ class SaveBestMetCallback(tf_keras.callbacks.Callback):
         self.mode = mode
         self.save_best_only = save_best_only
         self.initial_value_threshold = initial_value_threshold
+        self.default_value = default_value # Store default_value
 
         # Define the specific directory for this model's artifacts
         self.model_save_dir = os.path.join(save_dir, self.model_name)
@@ -92,15 +94,23 @@ class SaveBestMetCallback(tf_keras.callbacks.Callback):
         self.best_met_path = os.path.join(self.model_save_dir, 'best_met.txt')
         self.backbone_path = os.path.join(self.model_save_dir, 'backbone.keras')
         self.head_path = os.path.join(self.model_save_dir, 'head.keras')
+        self.history_path = os.path.join(self.model_save_dir, 'history.json') # Path for history
 
         # Create the model-specific directory if it doesn't exist
         pathlib.Path(self.model_save_dir).mkdir(parents=True, exist_ok=True)
 
+        self.history = {} # Initialize history dictionary
+
         if reset_best_met:
-            self.best_met = default_value
+            self.best_met = self.default_value # Use stored default_value
             self.save_best_met()
+            # Optionally clear existing history file if resetting
+            if os.path.exists(self.history_path):
+                 os.remove(self.history_path)
+                 printer.print(f"Removed existing history file: {self.history_path}")
         else:
             self.read_best_met()
+            self.read_history() # Load existing history
 
     def save_model(self):
         self.backbone.save(self.backbone_path)
@@ -116,30 +126,88 @@ class SaveBestMetCallback(tf_keras.callbacks.Callback):
             with open(self.best_met_path, 'r') as f:
                 self.best_met = float(f.read())
         except FileNotFoundError:
-            # If the best_met file doesn't exist, initialize and save it
-            self.best_met = self.initial_value_threshold # Or default_value depending on desired logic
-            self.save_best_met() # This also creates the directory if needed
-        printer.print(f"Best metric read: {self.best_met}")
+            # If the best_met file doesn't exist, initialize based on mode
+            self.best_met = -float('inf') if self.mode == 'max' else float('inf')
+            # Use initial_value_threshold if provided and better than default infinite
+            if self.mode == 'max' and self.initial_value_threshold > self.best_met:
+                 self.best_met = self.initial_value_threshold
+            elif self.mode == 'min' and self.initial_value_threshold < self.best_met:
+                 self.best_met = self.initial_value_threshold
+            # Save the initialized value
+            self.save_best_met()
+        printer.print(f"Best metric read/initialized: {self.best_met}")
+
+    def save_history(self):
+        """Saves the accumulated history dictionary to a JSON file."""
+        try:
+            with open(self.history_path, 'w') as f:
+                json.dump(self.history, f, indent=4)
+        except Exception as e:
+            printer.print(f"Error saving history to {self.history_path}: {e}")
+
+    def read_history(self):
+        """Loads history from the JSON file if it exists."""
+        try:
+            if os.path.exists(self.history_path):
+                with open(self.history_path, 'r') as f:
+                    self.history = json.load(f)
+                    # Ensure loaded history values are lists
+                    for key in self.history:
+                        if not isinstance(self.history[key], list):
+                            printer.print(f"Warning: History key '{key}' is not a list. Resetting history.")
+                            self.history = {}
+                            break
+                    printer.print(f"Loaded existing history from {self.history_path}")
+            else:
+                self.history = {} # Start fresh if no file
+        except json.JSONDecodeError:
+            printer.print(f"Warning: Could not decode history file {self.history_path}. Starting fresh history.")
+            self.history = {}
+        except Exception as e:
+            printer.print(f"Error reading history file {self.history_path}: {e}. Starting fresh history.")
+            self.history = {}
+
 
     def on_epoch_end(self, epoch, logs=None):
-        #start = time.perf_counter()
+        start = time.perf_counter()
+        logs = logs or {}
+        # Append logs to history
+        for k, v in logs.items():
+            # Ensure keys exist and are lists before appending
+            self.history.setdefault(k, []).append(v)
+
         current = logs.get(self.monitor)
+        if current is None:
+             printer.print(f"Warning: Monitor metric '{self.monitor}' not found in logs. Skipping model save check.")
+             # Still save history if not save_best_only
+             if not self.save_best_only:
+                 self.save_model
+                 self.save_history()
+             return # Cannot compare if monitor metric is missing
+
         if self.mode == 'max':
-            is_current_better = current > self.initial_value_threshold and current > self.best_met
+            # Use >= to save even if equal to the threshold
+            is_current_better = current >= self.initial_value_threshold and current > self.best_met
         elif self.mode == 'min':
-            is_current_better = current < self.initial_value_threshold and current < self.best_met
+            # Use <= to save even if equal to the threshold
+            is_current_better = current <= self.initial_value_threshold and current < self.best_met
         else:
             raise ValueError("Mode must be either 'max' or 'min'")
+
         if is_current_better:
             self.best_met = current
             self.save_best_met()
             if self.save_best_only:
                 self.save_model()
-                #printer.print(f" Model saved")
-                #printer.print(f" Save Time: {time.perf_counter() - start:.3f}s")
+                self.save_history() # Save history along with the best model
+                #printer.print(f" Model and history saved (best)")
+
         if not self.save_best_only:
             self.save_model()
-            #printer.print(f" Save Time: {time.perf_counter() - start:.3f}s")
+            self.save_history() # Save history every epoch if not save_best_only
+            #printer.print(f" Model and history saved (epoch end)")
+        end = time.perf_counter()
+        printer.print(f"Epoch {epoch} completed in {end - start:.2f} seconds. Best metric: {self.best_met}. Model saved to {self.model_save_dir}")
         
 
 class Classifier:
@@ -180,16 +248,17 @@ class Classifier:
 
         # Load the model
         printer.print(f"Loading backbone from: {backbone_path}")
-        backbone = models.load_model(backbone_path)
+        # Add compile=False if optimizer/loss/metrics are re-applied later
+        backbone = models.load_model(backbone_path, compile=False)
         printer.print(f"Loading head from: {head_path}")
-        head = models.load_model(head_path)
+        head = models.load_model(head_path, compile=False)
         return cls(
             backbone=backbone,
             head=head,
-            optimizer=optimizer,
-            loss=loss,
-            metrics=metrics,
-            model_name = model_name,
+            optimizer=optimizer, # Pass optimizer
+            loss=loss,           # Pass loss
+            metrics=metrics,     # Pass metrics
+            model_name = model_name, # Pass model_name to the constructor
         )
     
     
@@ -259,14 +328,17 @@ class Classifier:
         save_callback = SaveBestMetCallback(
             backbone=self.backbone,
             head=self.head,
-            model_name=self.model_name,
+            model_name=self.model_name, # Already handled above
             **callback_kwargs
         )
-        
+
         # Fit the model
-        hist = self.model.fit(callbacks=[save_callback], **fit_kwargs)
-        
-        return hist
+        # The history object returned here is independent of the one managed by the callback
+        hist_obj = self.model.fit(callbacks=[save_callback], **fit_kwargs)
+
+        # Return the history object from model.fit for potential immediate use,
+        # although the callback handles persistent saving.
+        return hist_obj
         
     def evaluate(self, *args, **kwargs):
         return self.model.evaluate(*args, **kwargs)
