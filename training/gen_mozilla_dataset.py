@@ -16,23 +16,17 @@ from tensorflow.lite.experimental.microfrontend.python.ops import audio_microfro
 from jutils import ColorPrinter, Colors
 from gen_full_dataset import convert_to_specs
 printer = ColorPrinter(Colors.GREEN)
+from jutils import assert_dir, assert_file
 
 i16min = -2**15
 i16max = 2**15 - 1
 
 scale_to_int16 = lambda x: tf.cast(0.5*x*(i16max-i16min), tf.int16)
 
-def _assert_file(path):
-    assert os.path.exists(path), f"Path {path} does not exist"
-    assert os.path.isfile(path), f"Path {path} is not a file"
-
-def _assert_dir(path):
-    assert os.path.exists(path), f"Path {path} does not exist"
-    assert os.path.isdir(path), f"Path {path} is not a directory"    
 
 def get_file_lists(path = 'data/cv-corpus-7.0-singleword/en/'):
-    _assert_dir(path)
+    assert_dir(path)
     
     train_tsv_path = os.path.join(path, 'train.tsv')
-    _assert_file(train_tsv_path)
+    assert_file(train_tsv_path)
     

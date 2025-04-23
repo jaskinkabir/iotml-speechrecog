@@ -54,7 +54,7 @@ CHECKPOINT_DIR = 'training/checkpoints' # Base directory for all checkpoints
 # Load the model using Classifier.from_dir
 try:
     model = Classifier.from_dir(
-        model_dir=CHECKPOINT_DIR, # Pass the base directory
+        checkpoint_dir=CHECKPOINT_DIR, # Pass the base directory
         model_name=MODEL_NAME,    # Pass the specific model name
         optimizer=optimizers.Adam(learning_rate=LEARNING_RATE),
         loss=losses.SparseCategoricalCrossentropy(from_logits=True),
@@ -113,7 +113,6 @@ hist = model.fit(
     },
     callback_kwargs={
         'save_dir': CHECKPOINT_DIR, # Pass the base directory
-        'model_name': MODEL_NAME,   # Pass the model name for the callback
         'reset_best_met': False, # Keep the best metric from previous training
     }
 )

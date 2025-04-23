@@ -1,5 +1,5 @@
 from enum import Enum
-
+import os
 class Colors(Enum):
     """
     ANSI escape sequences for colored text in the terminal.
@@ -20,21 +20,24 @@ class ColorPrinter:
     def __init__(self, color: Colors = Colors.BLUE):
         self.color = color
 
-    def print(self, text: str) -> None:
+    def print(self, text: str, color=None) -> None:
         """
         Print text in the specified color.
         
         Args:
             text (str): The text to print.
+            color (Colors, optional): The color to print the text in. If None, uses the instance's color.
         """
-        print(f"{self.color.value}{text}{Colors.RESET.value}")
+        if color is None:
+            color = self.color.value
+        else:
+            color = color.value
+        print(f"{color}{text}{Colors.RESET.value}")
 
-def print_colored(text: str, color: Colors = Colors.BLUE) -> None:
-    """
-    Print text in a specified color.
-    
-    Args:
-        text (str): The text to print.
-        color (Colors): The color to use for printing.
-    """
-    print(f"{color.value}{text}{Colors.RESET.value}")
+def assert_file(path):
+    assert os.path.exists(path), f"Path {path} does not exist"
+    assert os.path.isfile(path), f"Path {path} is not a file"
+
+def assert_dir(path):
+    assert os.path.exists(path), f"Path {path} does not exist"
+    assert os.path.isdir(path), f"Path {path} is not a directory"    
