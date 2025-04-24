@@ -1,13 +1,10 @@
-from classifier import TransferableModel, gen_conv_block, gen_dense_block, SaveBestMetCallback
+from jlib.classifier import TransferableModel
 # Use the TFRecord version from gen_full_dataset
-from gen_full_dataset import get_datasets
-from keras import layers, models, optimizers, losses, metrics, regularizers
-import tensorflow as tf
+from jlib.gen_full_dataset import get_datasets
+from keras import optimizers, losses, metrics
 import time
-from jutils import ColorPrinter, Colors
-import json
+from jlib.jutils import ColorPrinter, Colors
 import os
-import pathlib
 
 
 printer = ColorPrinter(color=Colors.BLUE)

@@ -1,8 +1,11 @@
-from classifier import TransferableModel, gen_conv_block, gen_dense_block
-from gen_full_dataset import get_datasets
+from jlib.jutils import ColorPrinter, Colors
+import keras
 from keras import layers, models, optimizers, losses, metrics, regularizers, ops
+
+from jlib.classifier import TransferableModel, gen_conv_block, gen_dense_block
+from jlib.gen_full_dataset import get_datasets
 import time
-from jutils import ColorPrinter, Colors
+from jlib.jutils import ColorPrinter, Colors
 
 
 printer = ColorPrinter(color=Colors.BLUE)
@@ -42,17 +45,20 @@ BATCH_SIZE = 64
 VAL_BATCH_SIZE = 10102 # Entire Dataset
 LEARNING_RATE = 5e-4
 EPOCHS = 50
-MODEL_NAME = 'learnpool'
+MODEL_NAME = 'gwap'
 
-def softmax_constraint(kernel):
+class softmax_constraint(keras.constraints.Constraint):
   """Applies softmax to the flattened kernel weights."""
   
-  return ops.reshape(ops.nn.softmax(ops.reshape(kernel, [-1])), ops.shape(kernel))
-  # Flatten the kernel, apply softmax, then reshape back
-  original_shape = ops.shape(kernel)
-  flat_kernel = ops.reshape(kernel, [-1])
-  softmax_kernel = ops.nn.softmax(flat_kernel) 
-  return ops.reshape(softmax_kernel, original_shape)
+  def __init__(self):
+    super().__init__()
+  def __call__(self, kernel):
+    return ops.reshape(ops.nn.softmax(ops.reshape(kernel, [-1])), ops.shape(kernel))
+    # Flatten the kernel, apply softmax, then reshape back
+    # original_shape = ops.shape(kernel)
+    # flat_kernel = ops.reshape(kernel, [-1])
+    # softmax_kernel = ops.nn.softmax(flat_kernel) 
+    # return ops.reshape(softmax_kernel, original_shape)
 
 
 def gen_backbone():
@@ -81,7 +87,8 @@ def gen_backbone():
             kernel_size=5,
             #strides=(2,2),
             padding='same',
-            kernel_regularizer=regularizers.l2(L2),
+            depthwise_regularizer=regularizers.l2(L2),
+            pointwise_regularizer=regularizers.l2(L2),
             name = "SepConv0"
         ),
         pool=layers.MaxPooling2D((2, 2)),
@@ -121,7 +128,8 @@ def gen_backbone():
             filters=64,
             kernel_size=5,
             padding='same',
-            kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
+            depthwise_regularizer=regularizers.l2(L2),
+            pointwise_regularizer=regularizers.l2(L2),
             name = "SepConv1"   
         ),
         p_drop=P_DROP,
@@ -154,33 +162,35 @@ def gen_backbone():
         p_drop=P_DROP,
         #pool=layers.MaxPooling2D((2, 2)),
     )(y)
-
-    y = gen_conv_block( # Global Average Pool with learnable weights
-        conv=layers.SeparableConv2D(
-            filters=32,
-            kernel_size=2,
-            padding='valid',
-            groups=32,
-            kernel_constraint=softmax_constraint, # Apply softmax constraint
-            name = "GWAP"
-        ),
-        p_drop=0.0,
-        #pool=layers.MaxPooling2D((2, 2)),
-    )(y)
-    y= layers.Flatten()(y)
     return models.Model(inputs=x, outputs=y, name='Backbone')
 
-def gen_head(in_shape):
+def gen_head(in_shape, num_classes=12):
     x = layers.Input(in_shape)
     y = x
-    y = gen_dense_block(
-        dense=layers.Dense(
-            units = 64,
-            kernel_regularizer=regularizers.l2(L2),
+    
+    y = gen_conv_block(
+        conv=layers.Conv2D(
+            filters=num_classes,
+            kernel_size=1,
+            padding='same',
+            kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
+            name = "Head1x1"
         ),
         p_drop=P_DROP,
     )(y)
-    y = layers.Dense(12)(y) # Assuming 12 output classes based on info or label_list
+
+    y = layers.Conv2D( # Global Weighted Average Pooling
+            filters=num_classes,
+            kernel_size=2,
+            padding='valid',
+            groups=num_classes,
+            use_bias=False,
+            kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
+            kernel_constraint=softmax_constraint(), # Apply softmax constraint
+            name = "GWAP"
+    )(y)
+    y = layers.Flatten()(y)
+
     return models.Model(inputs=x, outputs=y, name='Head')
 backbone = gen_backbone()
 head = gen_head(backbone.output_shape[1:]) # Use the output shape of the backbone
@@ -212,10 +222,7 @@ hist = model.fit(
         'x': train,
         'validation_data': val,
         'epochs': EPOCHS,
-        'use_multiprocessing': True,
-        'workers': 16,
         'verbose': 2,
-        'max_queue_size': 64,
     },
     callback_kwargs={
         'save_dir': 'training/checkpoints',
