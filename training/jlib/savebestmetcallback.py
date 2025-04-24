@@ -1,14 +1,20 @@
-import os
+from jlib.jutils import ColorPrinter, Colors
+
+from keras import callbacks
+
+
 import json
 import time
 import pathlib
-import tensorflow as tf
-from keras import callbacks
-import keras
-from jutils import ColorPrinter, Colors
+import os
 
 
 class SaveBestMetCallback(callbacks.Callback):
+    """
+    Custom callback to save the best model based on a monitored metric.
+    Also saves the training history to a JSON file.
+    """
+    
     def __init__(
         self,
         save_dir: str, # Base directory for checkpoints
@@ -74,7 +80,7 @@ class SaveBestMetCallback(callbacks.Callback):
 
 
     def save_model(self):
-        self.model.save(self.model_path, save_format='keras')
+        self.model.save(self.model_path)
 
     # Remove save_best_met method
     # def save_best_met(self):

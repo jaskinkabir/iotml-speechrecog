@@ -1,18 +1,18 @@
-import tf_keras
+import keras
 import tensorflow as tf
-from tf_keras import models, layers
-from jutils import ColorPrinter, Colors, assert_dir, assert_file
+from keras import models, layers
+from .jutils import ColorPrinter, Colors, assert_dir, assert_file
 import os
-from savebestmetcallback import SaveBestMetCallback
+from .savebestmetcallback import SaveBestMetCallback
 
 
 printer = ColorPrinter(color=Colors.MAGENTA)
 
 def gen_conv_block(
-    conv: tf_keras.layers.Layer,
-    batch_norm: tf_keras.layers.Layer = tf_keras.layers.BatchNormalization,
-    activation: tf_keras.layers.Layer = tf_keras.layers.ReLU,
-    pool: tf_keras.layers.Layer = None,
+    conv: keras.layers.Layer,
+    batch_norm: keras.layers.Layer = keras.layers.BatchNormalization,
+    activation: keras.layers.Layer = keras.layers.ReLU,
+    pool: keras.layers.Layer = None,
     p_drop: float = 0.0,
 ):
     """
@@ -37,9 +37,9 @@ def gen_conv_block(
     return block
 
 def gen_dense_block(
-    dense: tf_keras.layers.Layer,
-    activation: tf_keras.layers.Layer = tf_keras.layers.ReLU,
-    batch_norm: tf_keras.layers.Layer = tf_keras.layers.BatchNormalization,
+    dense: keras.layers.Layer,
+    activation: keras.layers.Layer = keras.layers.ReLU,
+    batch_norm: keras.layers.Layer = keras.layers.BatchNormalization,
     p_drop: float = 0.0,
 ):
     """
@@ -71,8 +71,8 @@ class TransferableModel:
         cls,
         checkpoint_dir: str, # Base directory for checkpoints
         model_name: str,
-        optimizer: tf_keras.optimizers.Optimizer,
-        loss: tf_keras.losses.Loss,
+        optimizer: keras.optimizers.Optimizer,
+        loss: keras.losses.Loss,
         metrics = None,
     ):
         """
@@ -85,7 +85,7 @@ class TransferableModel:
         model_path = os.path.join(model_subdir, f'{model_name}.keras')
         assert_file(model_path)
         
-        loaded_model = tf_keras.models.load_model(model_path)
+        loaded_model = keras.models.load_model(model_path)
         backbone, head = loaded_model.layers[0], loaded_model.layers[1]
         del loaded_model
 
@@ -103,10 +103,10 @@ class TransferableModel:
     
     def __init__(
         self,
-        backbone: tf_keras.Model,
-        optimizer: tf_keras.optimizers.Optimizer,
-        loss: tf_keras.losses.Loss,
-        head: tf_keras.Model = layers.Identity(trainable=False),
+        backbone: keras.Model,
+        optimizer: keras.optimizers.Optimizer,
+        loss: keras.losses.Loss,
+        head: keras.Model = layers.Identity(trainable=False),
         metrics = None,
         model_name: str = '',
         printer_color = Colors.MAGENTA,
@@ -131,7 +131,7 @@ class TransferableModel:
             metrics=self.metrics,
             jit_compile=True,
         )
-    def replace_head(self, new_head: tf_keras.Model):
+    def replace_head(self, new_head: keras.Model):
         """
         Replace the head of the model with a new head.
         """
