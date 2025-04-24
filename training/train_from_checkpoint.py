@@ -1,7 +1,7 @@
 from jlib.classifier import TransferableModel
 # Use the TFRecord version from gen_full_dataset
 from jlib.gen_full_dataset import get_datasets
-from keras import optimizers, losses, metrics
+from tf_keras import optimizers, losses, metrics
 import time
 from jlib.jutils import ColorPrinter, Colors
 import os

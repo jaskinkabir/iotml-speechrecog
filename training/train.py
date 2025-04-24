@@ -1,12 +1,12 @@
 from jlib.jutils import ColorPrinter, Colors
-import keras
-from keras import layers, models, optimizers, losses, metrics, regularizers, ops
+import tf_keras
+from tf_keras import layers, models, optimizers, losses, metrics, regularizers
 
 from jlib.classifier import TransferableModel, gen_conv_block, gen_dense_block
 from jlib.gen_full_dataset import get_datasets
 import time
 from jlib.jutils import ColorPrinter, Colors
-
+from jlib.gwap import softmax_constraint
 
 printer = ColorPrinter(color=Colors.BLUE)
 
@@ -47,20 +47,6 @@ LEARNING_RATE = 5e-4
 EPOCHS = 50
 MODEL_NAME = 'gwap'
 
-class softmax_constraint(keras.constraints.Constraint):
-  """Applies softmax to the flattened kernel weights."""
-  
-  def __init__(self):
-    super().__init__()
-  def __call__(self, kernel):
-    return ops.reshape(ops.nn.softmax(ops.reshape(kernel, [-1])), ops.shape(kernel))
-    # Flatten the kernel, apply softmax, then reshape back
-    # original_shape = ops.shape(kernel)
-    # flat_kernel = ops.reshape(kernel, [-1])
-    # softmax_kernel = ops.nn.softmax(flat_kernel) 
-    # return ops.reshape(softmax_kernel, original_shape)
-
-
 def gen_backbone():
     x = layers.Input(shape=input_shape)
     y = x
@@ -87,8 +73,7 @@ def gen_backbone():
             kernel_size=5,
             #strides=(2,2),
             padding='same',
-            depthwise_regularizer=regularizers.l2(L2),
-            pointwise_regularizer=regularizers.l2(L2),
+            kernel_regularizer=regularizers.l2(L2),
             name = "SepConv0"
         ),
         pool=layers.MaxPooling2D((2, 2)),
@@ -128,8 +113,7 @@ def gen_backbone():
             filters=64,
             kernel_size=5,
             padding='same',
-            depthwise_regularizer=regularizers.l2(L2),
-            pointwise_regularizer=regularizers.l2(L2),
+            kernel_regularizer=regularizers.l2(L2),
             name = "SepConv1"   
         ),
         p_drop=P_DROP,
@@ -223,10 +207,13 @@ hist = model.fit(
         'validation_data': val,
         'epochs': EPOCHS,
         'verbose': 2,
+        'use_multiprocessing': True,
+        'workers': 16,
+        'max_queue_size': 64,
     },
     callback_kwargs={
         'save_dir': 'training/checkpoints',
-                'reset_best_met': True, # Reset best metric for new training
+        'reset_best_met': True, # Reset best metric for new training
     }
 )
 

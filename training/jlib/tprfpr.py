@@ -1,6 +1,6 @@
-from keras import Metric
+from tf_keras import metrics
 import tensorflow as tf
-class TPRFPR(Metric):
+class TPRFPR(metrics.Metric):
     TPR = 0
     FPR = 1
     def __init__(self, name='tprfpr', metric=TPR, label=1, **kwargs):

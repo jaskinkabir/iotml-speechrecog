@@ -1,6 +1,5 @@
-import keras
-import tensorflow as tf
-from keras import models, layers
+import tf_keras as keras
+from tf_keras import models, layers
 from .jutils import ColorPrinter, Colors, assert_dir, assert_file
 import os
 from .savebestmetcallback import SaveBestMetCallback
