@@ -61,7 +61,7 @@ def gen_backbone():
             kernel_regularizer=regularizers.l2(L2),
             name = "Conv0"
         ),
-        pool=layers.MaxPooling2D((2, 2)),
+        #pool=layers.MaxPooling2D((2, 2)),
         p_drop=P_DROP,
     )(y)
 
@@ -76,7 +76,7 @@ def gen_backbone():
             kernel_regularizer=regularizers.l2(L2),
             name = "SepConv0"
         ),
-        pool=layers.MaxPooling2D((2, 2)),
+        #pool=layers.MaxPooling2D((2, 2)),
         p_drop=P_DROP,
     )(y)
     
@@ -142,6 +142,44 @@ def gen_backbone():
             padding='same',
             kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
             name = "Conv2"
+        ),
+        p_drop=P_DROP,
+        #pool=layers.MaxPooling2D((2, 2)),
+    )(y)
+    y = gen_conv_block(
+        conv=layers.SeparableConv2D(
+            filters=64,
+            kernel_size=5,
+            padding='same',
+            kernel_regularizer=regularizers.l2(L2),
+            name = "SepConv2"   
+        ),
+        p_drop=P_DROP,
+        #pool=layers.MaxPooling2D((2, 2)),
+    )(y)
+    
+    y = gen_conv_block(
+        conv=layers.Conv2D(
+            filters=64,
+            kernel_size=5,
+            groups=8,
+            padding='same',
+            kernel_regularizer=regularizers.l2(L2),
+            name = "GroupConv2"
+        ),
+        #pool=layers.MaxPooling2D((2, 2)),
+        p_drop=P_DROP,
+    )(y)
+
+    # Base conv to collect information
+    y = gen_conv_block(
+        conv=layers.Conv2D(
+            filters=32,
+            kernel_size=5,
+            #strides=(2,2),
+            padding='same',
+            kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
+            name = "Conv3"
         ),
         p_drop=P_DROP,
         #pool=layers.MaxPooling2D((2, 2)),
@@ -230,10 +268,22 @@ if test is not None:
     # Prefetching for test set is still useful here if not done in load_datasets
     # If test_ds.cache().prefetch() was added in load_datasets, this can be removed too.
     # Assuming test_ds.prefetch() was added in load_datasets:
+    del model
+    model = TransferableModel.from_dir(
+        checkpoint_dir='training/checkpoints',
+        model_name=MODEL_NAME,
+        optimizer=optimizers.AdamW(
+            learning_rate=LEARNING_RATE,
+            #weight_decay=L2,
+        ),gwap-
+        metrics=[metrics.SparseCategoricalAccuracy(name='accuracy')],
+    )
     test = test.batch(VAL_BATCH_SIZE)
-    test_loss, test_acc = model.evaluate(test)
-    printer.print(f"Test Loss: {test_loss}, Test Accuracy: {test_acc}")
-
+    
+    hist = model.model.evaluate(
+        x=test,
+        verbose=2,
+    )
 
 
 
