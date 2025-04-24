@@ -1,7 +1,6 @@
 from classifier import TransferableModel, gen_conv_block, gen_dense_block
 from gen_full_dataset import get_datasets
-from tf_keras import layers, models, optimizers, losses, metrics, regularizers
-import tensorflow as tf
+from keras import layers, models, optimizers, losses, metrics, regularizers, ops
 import time
 from jutils import ColorPrinter, Colors
 
@@ -44,6 +43,17 @@ VAL_BATCH_SIZE = 10102 # Entire Dataset
 LEARNING_RATE = 5e-4
 EPOCHS = 50
 MODEL_NAME = 'learnpool'
+
+def softmax_constraint(kernel):
+  """Applies softmax to the flattened kernel weights."""
+  
+  return ops.reshape(ops.nn.softmax(ops.reshape(kernel, [-1])), ops.shape(kernel))
+  # Flatten the kernel, apply softmax, then reshape back
+  original_shape = ops.shape(kernel)
+  flat_kernel = ops.reshape(kernel, [-1])
+  softmax_kernel = ops.nn.softmax(flat_kernel) 
+  return ops.reshape(softmax_kernel, original_shape)
+
 
 def gen_backbone():
     x = layers.Input(shape=input_shape)
@@ -146,12 +156,13 @@ def gen_backbone():
     )(y)
 
     y = gen_conv_block( # Global Average Pool with learnable weights
-        conv=layers.Conv2D(
+        conv=layers.SeparableConv2D(
             filters=32,
             kernel_size=2,
             padding='valid',
-            kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
-            name = "GlobalWAvgPool"
+            groups=32,
+            kernel_constraint=softmax_constraint, # Apply softmax constraint
+            name = "GWAP"
         ),
         p_drop=0.0,
         #pool=layers.MaxPooling2D((2, 2)),

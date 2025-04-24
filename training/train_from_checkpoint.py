@@ -1,7 +1,7 @@
 from classifier import TransferableModel, gen_conv_block, gen_dense_block, SaveBestMetCallback
 # Use the TFRecord version from gen_full_dataset
 from gen_full_dataset import get_datasets
-from tf_keras import layers, models, optimizers, losses, metrics, regularizers
+from keras import layers, models, optimizers, losses, metrics, regularizers
 import tensorflow as tf
 import time
 from jutils import ColorPrinter, Colors

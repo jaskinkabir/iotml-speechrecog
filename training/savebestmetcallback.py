@@ -3,12 +3,12 @@ import json
 import time
 import pathlib
 import tensorflow as tf
-from tf_keras import layers, optimizers, losses, metrics
-import tf_keras
+from keras import callbacks
+import keras
 from jutils import ColorPrinter, Colors
 
 
-class SaveBestMetCallback(tf_keras.callbacks.Callback):
+class SaveBestMetCallback(callbacks.Callback):
     def __init__(
         self,
         save_dir: str, # Base directory for checkpoints
