@@ -40,12 +40,12 @@ else:
 # printer.print(f"Validation element spec: {val.element_spec}")
 
 P_DROP = 0.1
-L2 = 1e-5
+L2 = 0
 BATCH_SIZE = 64
 VAL_BATCH_SIZE = 10102 # Entire Dataset
 LEARNING_RATE = 5e-4
-EPOCHS = 50
-MODEL_NAME = 'gwap'
+EPOCHS = 150
+MODEL_NAME = 'gwap-large'
 
 def gen_backbone():
     x = layers.Input(shape=input_shape)
@@ -138,7 +138,7 @@ def gen_backbone():
         conv=layers.Conv2D(
             filters=32,
             kernel_size=5,
-            strides=(2,2),
+            #strides=(2,2),
             padding='same',
             kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
             name = "Conv2"
@@ -146,36 +146,42 @@ def gen_backbone():
         p_drop=P_DROP,
         #pool=layers.MaxPooling2D((2, 2)),
     )(y)
+    
+    
     return models.Model(inputs=x, outputs=y, name='Backbone')
 
 def gen_head(in_shape, num_classes=12):
     x = layers.Input(in_shape)
     y = x
-    
-    y = gen_conv_block(
-        conv=layers.Conv2D(
-            filters=num_classes,
-            kernel_size=1,
-            padding='same',
-            kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
-            name = "Head1x1"
-        ),
-        p_drop=P_DROP,
-    )(y)
-
     y = layers.Conv2D( # Global Weighted Average Pooling
-            filters=num_classes,
-            kernel_size=2,
+            # width, height, channels
+            filters=in_shape[2],
+            kernel_size=in_shape[0:2],
             padding='valid',
-            groups=num_classes,
+            groups=in_shape[2],
             use_bias=False,
             kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
             kernel_constraint=softmax_constraint(), # Apply softmax constraint
             name = "GWAP"
     )(y)
     y = layers.Flatten()(y)
-
+    #y = layers.GlobalAveragePooling2D()(y)
+    y = gen_dense_block(
+        dense=layers.Dense(
+            units=64,
+            kernel_regularizer=regularizers.l2(L2),
+            name = "Dense0"
+        ),
+        p_drop=P_DROP,
+    )(y)
+    
+    y = layers.Dense(
+        units=num_classes,
+        kernel_regularizer=regularizers.l2(L2),
+        name = "Dense1"
+    )(y)
     return models.Model(inputs=x, outputs=y, name='Head')
+
 backbone = gen_backbone()
 head = gen_head(backbone.output_shape[1:]) # Use the output shape of the backbone
 model = TransferableModel(
