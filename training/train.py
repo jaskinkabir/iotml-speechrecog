@@ -39,8 +39,8 @@ else:
 # printer.print(f"Train element spec: {train.element_spec}")
 # printer.print(f"Validation element spec: {val.element_spec}")
 
-P_DROP = 0.1
-L2 = 0
+P_DROP = 0.15
+L2 = 1e-5
 BATCH_SIZE = 64
 VAL_BATCH_SIZE = 10102 # Entire Dataset
 LEARNING_RATE = 5e-4
@@ -99,7 +99,7 @@ def gen_backbone():
         conv=layers.Conv2D(
             filters=32,
             kernel_size=5,
-            strides=(2,2),
+            #strides=(2,2),
             padding='same',
             kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
             name = "Conv1"
@@ -207,6 +207,7 @@ end_setup = time.perf_counter()
 printer.print(f"Model setup time: {end_setup - end_dataloading:.2f} seconds")
 printer.print(f"Total Setup time: {end_setup - start:.2f} seconds")
 model.model.summary(expand_nested=True)
+printer.print(f"Training model '{MODEL_NAME}'...")
 hist = model.fit(
     fit_kwargs={
         'x': train,
