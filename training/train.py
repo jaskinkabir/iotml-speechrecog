@@ -8,6 +8,14 @@ import time
 from jlib.jutils import ColorPrinter, Colors
 from jlib.gwap import softmax_constraint
 
+P_DROP = 0.15
+L2 = 1e-5
+BATCH_SIZE = 64
+VAL_BATCH_SIZE = 10102 // 8 # Entire Dataset
+LEARNING_RATE = 5e-4
+EPOCHS = 150
+MODEL_NAME = 'gwap-larger'
+
 printer = ColorPrinter(color=Colors.BLUE)
 
 
@@ -38,14 +46,6 @@ else:
 # printer.print(f"Input shape for model: {input_shape}")
 # printer.print(f"Train element spec: {train.element_spec}")
 # printer.print(f"Validation element spec: {val.element_spec}")
-
-P_DROP = 0.15
-L2 = 1e-5
-BATCH_SIZE = 64
-VAL_BATCH_SIZE = 10102 # Entire Dataset
-LEARNING_RATE = 5e-4
-EPOCHS = 150
-MODEL_NAME = 'gwap-large'
 
 def gen_backbone():
     x = layers.Input(shape=input_shape)
@@ -105,7 +105,7 @@ def gen_backbone():
             name = "Conv1"
         ),
         p_drop=P_DROP,
-        #pool=layers.MaxPooling2D((2, 2)),
+        pool=layers.MaxPooling2D((2, 2)),
     )(y)
     
     y = gen_conv_block(
@@ -182,7 +182,7 @@ def gen_backbone():
             name = "Conv3"
         ),
         p_drop=P_DROP,
-        #pool=layers.MaxPooling2D((2, 2)),
+        pool=layers.MaxPooling2D((2, 2)),
     )(y)
     
     
@@ -254,7 +254,7 @@ hist = model.fit(
         'verbose': 2,
         'use_multiprocessing': True,
         'workers': 16,
-        'max_queue_size': 64,
+        'max_queue_size': 32,
     },
     callback_kwargs={
         'save_dir': 'training/checkpoints',
@@ -275,7 +275,7 @@ if test is not None:
         optimizer=optimizers.AdamW(
             learning_rate=LEARNING_RATE,
             #weight_decay=L2,
-        ),gwap-
+        ),
         metrics=[metrics.SparseCategoricalAccuracy(name='accuracy')],
     )
     test = test.batch(VAL_BATCH_SIZE)
