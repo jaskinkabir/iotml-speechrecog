@@ -1,11 +1,19 @@
 from jlib.classifier import TransferableModel
-# Use the TFRecord version from gen_full_dataset
 from jlib.gen_full_dataset import get_datasets
 from tf_keras import optimizers, losses, metrics
 import time
 from jlib.jutils import ColorPrinter, Colors
+import json
 import os
 
+P_DROP = 0.2
+L2 = 1e-5
+BATCH_SIZE = 128
+VAL_BATCH_SIZE = 10102 // 4 # Entire Dataset
+LEARNING_RATE = 1e-4
+EPOCHS = 150
+MODEL_NAME = 'gwap-large-nosm'
+CHECKPOINT_DIR = 'training/checkpoints' # Base directory for all checkpoints
 
 printer = ColorPrinter(color=Colors.BLUE)
 
@@ -38,15 +46,28 @@ else:
 # printer.print(f"Train element spec: {train.element_spec}")
 # printer.print(f"Validation element spec: {val.element_spec}")
 
-P_DROP = 0.1
-L2 = 1e-5
-BATCH_SIZE = 64
-VAL_BATCH_SIZE = 10102 # Entire Dataset
-LEARNING_RATE = 5e-4
-STOP_EPOCH = 0
-EPOCHS = 50
-MODEL_NAME = 'gradual'
-CHECKPOINT_DIR = 'training/checkpoints' # Base directory for all checkpoints
+# --- Determine Initial Epoch ---
+initial_epoch = 0 # Default to 0 if history can't be read
+history_path = os.path.join(CHECKPOINT_DIR, MODEL_NAME, 'history.json')
+if os.path.exists(history_path):
+    try:
+        with open(history_path, 'r') as f:
+            history_data = json.load(f)
+            # Check if history has metrics and determine length
+            if 'loss' in history_data and isinstance(history_data['loss'], list):
+                initial_epoch = len(history_data['loss'])
+                printer.print(f"Found history file. Resuming training from epoch {initial_epoch}")
+            elif 'accuracy' in history_data and isinstance(history_data['accuracy'], list):
+                 initial_epoch = len(history_data['accuracy'])
+                 printer.print(f"Found history file (using accuracy). Resuming training from epoch {initial_epoch}")
+            else:
+                printer.print(f"Warning: History file found but contains no 'loss' or 'accuracy' list. Starting from epoch 0.", color=Colors.YELLOW)
+    except json.JSONDecodeError:
+        printer.print(f"Warning: Could not decode history file at {history_path}. Starting from epoch 0.", color=Colors.YELLOW)
+    except Exception as e:
+        printer.print(f"Warning: Error reading history file {history_path}: {e}. Starting from epoch 0.", color=Colors.YELLOW)
+else:
+    printer.print(f"History file not found at {history_path}. Starting training from epoch 0.")
 
 # Load the model using Classifier.from_dir
 try:
@@ -61,19 +82,6 @@ try:
         ],
     )
     printer.print(f"Successfully loaded model '{MODEL_NAME}' from {os.path.join(CHECKPOINT_DIR, MODEL_NAME)}")
-    # Determine initial epoch if necessary, e.g., by loading history.json
-    # history_path = os.path.join(CHECKPOINT_DIR, MODEL_NAME, 'history.json')
-    # if os.path.exists(history_path):
-    #     with open(history_path, 'r') as f:
-    #         existing_history = json.load(f)
-    #         # Assuming history keys are lists of metrics per epoch
-    #         initial_epoch = len(existing_history.get('loss', []))
-    #         printer.print(f"Resuming training from epoch {initial_epoch}")
-    # else:
-    #     initial_epoch = 0 # Start from scratch if no history found
-    # For simplicity, using STOP_EPOCH as initial_epoch for now as per original logic
-    initial_epoch = STOP_EPOCH
-
 
 except FileNotFoundError as e:
     printer.print(f"Error loading model: {e}", color=Colors.RED)

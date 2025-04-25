@@ -14,7 +14,7 @@ BATCH_SIZE = 64
 VAL_BATCH_SIZE = 10102 // 8 # Entire Dataset
 LEARNING_RATE = 5e-4
 EPOCHS = 150
-MODEL_NAME = 'gwap-larger'
+MODEL_NAME = 'gwap-large-nosm'
 
 printer = ColorPrinter(color=Colors.BLUE)
 
@@ -144,20 +144,8 @@ def gen_backbone():
             name = "Conv2"
         ),
         p_drop=P_DROP,
-        #pool=layers.MaxPooling2D((2, 2)),
+        pool=layers.MaxPooling2D((2, 2)),
     )(y)
-    y = gen_conv_block(
-        conv=layers.SeparableConv2D(
-            filters=64,
-            kernel_size=5,
-            padding='same',
-            kernel_regularizer=regularizers.l2(L2),
-            name = "SepConv2"   
-        ),
-        p_drop=P_DROP,
-        #pool=layers.MaxPooling2D((2, 2)),
-    )(y)
-    
     y = gen_conv_block(
         conv=layers.Conv2D(
             filters=64,
@@ -170,21 +158,6 @@ def gen_backbone():
         #pool=layers.MaxPooling2D((2, 2)),
         p_drop=P_DROP,
     )(y)
-
-    # Base conv to collect information
-    y = gen_conv_block(
-        conv=layers.Conv2D(
-            filters=32,
-            kernel_size=5,
-            #strides=(2,2),
-            padding='same',
-            kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
-            name = "Conv3"
-        ),
-        p_drop=P_DROP,
-        pool=layers.MaxPooling2D((2, 2)),
-    )(y)
-    
     
     return models.Model(inputs=x, outputs=y, name='Backbone')
 
@@ -199,7 +172,7 @@ def gen_head(in_shape, num_classes=12):
             groups=in_shape[2],
             use_bias=False,
             kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
-            kernel_constraint=softmax_constraint(), # Apply softmax constraint
+            #kernel_constraint=softmax_constraint(), # Apply softmax constraint
             name = "GWAP"
     )(y)
     y = layers.Flatten()(y)

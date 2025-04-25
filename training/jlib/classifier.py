@@ -83,7 +83,7 @@ class TransferableModel:
         model_subdir = os.path.join(checkpoint_dir, model_name)
         assert_dir(model_subdir)
         
-        model_path = os.path.join(model_subdir, f'{model_name}.tf_keras')
+        model_path = os.path.join(model_subdir, f'{model_name}.keras')
         assert_file(model_path)
         
         loaded_model = tf_keras.models.load_model(model_path)
