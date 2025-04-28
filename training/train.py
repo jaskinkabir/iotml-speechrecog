@@ -9,7 +9,7 @@ from jlib.jutils import ColorPrinter, Colors
 from jlib.gwap import softmax_constraint
 
 P_DROP = 0.25
-L2 = 3e-5
+L2 = 2e-5
 BATCH_SIZE = 64
 VAL_BATCH_SIZE = 3178
 LEARNING_RATE = 2e-4
