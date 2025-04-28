@@ -65,3 +65,4 @@
 - Allows more flexibility in the pooling operation
 - GWAP performed worse than GWeP
 - After 150 epochs, GWAP hit 75.1% accuracy on Google Speech Commands
+- GWeP hit 81.19% after 100 epochs
