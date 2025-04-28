@@ -8,11 +8,11 @@ import time
 from jlib.jutils import ColorPrinter, Colors
 from jlib.gwap import softmax_constraint
 
-P_DROP = 0.15
+P_DROP = 0.2
 L2 = 1e-5
 BATCH_SIZE = 64
 VAL_BATCH_SIZE = 3178
-LEARNING_RATE = 5e-4
+LEARNING_RATE = 4e-4
 EPOCHS = 150
 MODEL_NAME = 'gwep-distill-scratch'
 
