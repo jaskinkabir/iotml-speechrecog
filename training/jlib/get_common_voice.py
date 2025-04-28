@@ -4,6 +4,7 @@ import tensorflow_io
 import tensorflow as tf
 import os
 import pandas as pd
+import json
 from tqdm import tqdm
 import pathlib
 import pickle
@@ -230,15 +231,16 @@ def get_common_voice_dataset(
     window_stride_ms = 48,
     noise_levels = [0.05, 0.1, 0.15, 0.2],
     save = True,
+    recompute = False,
 ):
     train_specs, val_specs, test_specs, spec, info = load_datasets(save_dir)
     
-    if train_specs is None:
+    if train_specs is None or recompute:
         printer.print("Datasets not found or loading failed. Downloading new datasets...")
         train_sc, val_sc, test_sc, info = download_datasets(sc_download_dir)
         
         printer.print("Loading Common Voice datasets...")
-        train_cv = get_cv_dataset('train', num_silences = 5000)
+        train_cv = get_cv_dataset('train', num_silences = 5400)
         val_cv = get_cv_dataset('dev', num_silences=900)
         test_cv = get_cv_dataset('test', num_silences=600)
         
@@ -297,6 +299,7 @@ def get_common_voice_dataset(
         printer.print("Datasets loaded successfully from disk.")
         return train_specs, val_specs, test_specs, spec, info
 
+
 def count_classes(dataset, name):
     label_counts = {}
     progress_bar = tqdm(
@@ -306,13 +309,16 @@ def count_classes(dataset, name):
     )
     for _, y in progress_bar:
         if y.numpy() not in label_counts:
-            label_counts[y.numpy()] = 1
+            label_counts[int(y.numpy())] = 1
         else:
-            label_counts[y.numpy()] += 1
+            label_counts[int(y.numpy())] += 1
     printer.print(label_counts)
+    
+    with open(f"data/combined/{name}_class_counts.json", "w") as f:
+        json.dump(label_counts, f, indent=4)
 
 if __name__ == "__main__":
-    train, val, test, spec, info = get_common_voice_dataset(save=True)
+    train, val, test, spec, info = get_common_voice_dataset(save=True, recompute=False)
     
     count_classes(train, "train")
     count_classes(val, "val")
