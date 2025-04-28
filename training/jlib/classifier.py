@@ -132,6 +132,13 @@ class TransferableModel:
             metrics=self.metrics,
             jit_compile=True,
         )
+    def recompile(self):
+        self.model.compile(
+            optimizer=self.optimizer,
+            loss=self.loss,
+            metrics=self.metrics,
+            jit_compile=True,
+        )
     def replace_head(self, new_head: tf_keras.Model):
         """
         Replace the head of the model with a new head.
@@ -142,12 +149,6 @@ class TransferableModel:
             self.head
         ])
         
-        self.model.compile(
-            optimizer=self.optimizer,
-            loss=self.loss,
-            metrics=self.metrics,
-            jit_compile=True,
-        )
     def freeze_backbone(self):
         """
         Freeze the backbone of the model.
@@ -157,12 +158,6 @@ class TransferableModel:
             self.backbone,
             self.head
         ])
-        self.model.compile(
-            optimizer=self.optimizer,
-            loss=self.loss,
-            metrics=self.metrics,
-            jit_compile=True,
-        )
     def fit(self, callback_kwargs, fit_kwargs):
         """
         Fit the model.

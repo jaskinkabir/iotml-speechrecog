@@ -5,7 +5,7 @@ import pathlib
 import pickle
 import time
 from tensorflow.lite.experimental.microfrontend.python.ops import audio_microfrontend_op 
-from jutils import ColorPrinter, Colors
+from .jutils import ColorPrinter, Colors
 printer = ColorPrinter(Colors.GREEN)
 
 i16min = -2**15

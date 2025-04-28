@@ -10,8 +10,8 @@ import pathlib
 import pickle
 import time
 from tensorflow.lite.experimental.microfrontend.python.ops import audio_microfrontend_op
-from jutils import ColorPrinter, Colors, assert_dir, assert_file
-from gen_full_dataset import download_datasets, convert_to_specs, load_datasets, save_datasets
+from .jutils import ColorPrinter, Colors, assert_dir, assert_file
+from .gen_full_dataset import download_datasets, convert_to_specs, load_datasets, save_datasets
 printer = ColorPrinter(Colors.GREEN)
 
 i16_max = 2**15 - 1
@@ -135,7 +135,7 @@ def get_waveform(file_path):
     return audio
     
 data_root = 'data/cv-corpus-7.0-singleword/en/'
-def get_cv_dataset(split: str, num_silences: int = 1000) -> tf.data.Dataset:
+def get_cv_dataset(split: str) -> tf.data.Dataset:
     tsv = os.path.join(data_root, f'{split}.tsv')
     tsv = pd.read_csv(tsv, sep='\t')
     tsv = tsv[['path', 'sentence']]
@@ -152,8 +152,6 @@ def get_cv_dataset(split: str, num_silences: int = 1000) -> tf.data.Dataset:
     dataset = file_dataset.map(lambda x, y: (get_waveform(x), y), num_parallel_calls=tf.data.AUTOTUNE)
     
     silence_dataset = file_dataset.map(lambda x, y: (get_silence(x), 'silence'), num_parallel_calls=tf.data.AUTOTUNE)
-    silence_dataset = silence_dataset.shuffle(1000)
-    silence_dataset = silence_dataset.take(num_silences)
     
     dataset = dataset.concatenate(silence_dataset)
     dataset = dataset.filter(lambda x, y: tf.greater(tf.shape(x)[0], 0)) # Filter out empty tensors
@@ -164,6 +162,7 @@ def combine_cv_sc(
     cv_dataset: tf.data.Dataset,
     sc_dataset: tf.data.Dataset,
     num_unknowns: int = 1000,
+    num_silences: int = 1000,
 ) -> tf.data.Dataset:
     word_to_idx = {
         'Firefox': 0,
@@ -175,11 +174,8 @@ def combine_cv_sc(
     # Combine the datasets
     cv_only_positive = cv_dataset.filter(
         lambda x, y: tf.logical_or(
-            tf.logical_or(
                 tf.equal(y, 'Firefox'),
                 tf.equal(y, 'zero'),
-            ),
-            tf.equal(y, 'silence')
         )
     )
     
@@ -191,19 +187,26 @@ def combine_cv_sc(
             ),
             tf.not_equal(y, 'silence')
         )
-    )  
+    )
     cv_unknown = cv_unknown.map(lambda x, y: (x, 'unknown'), num_parallel_calls=tf.data.AUTOTUNE)
+    cv_silence = cv_dataset.filter(lambda x, y: tf.equal(y, 'silence'))
     
     sc_without_silence = sc_dataset.filter(lambda x, y: tf.not_equal(y, 10))
     sc_without_silence = sc_without_silence.map(lambda x, y: (x, 'unknown'), num_parallel_calls=tf.data.AUTOTUNE)
-    total_unknown = cv_unknown.concatenate(sc_without_silence)
-    total_unknown = total_unknown.shuffle(1000)
-    total_unknown = total_unknown.take(num_unknowns)
-    
     sc_only_silence = sc_dataset.filter(lambda x, y: tf.equal(y, 10))
     sc_only_silence = sc_only_silence.map(lambda x, y: (x, 'silence'), num_parallel_calls=tf.data.AUTOTUNE)
     
+    total_unknown = cv_unknown.concatenate(sc_without_silence)
+    total_unknown = total_unknown.shuffle(50000)
+    total_unknown = total_unknown.take(num_unknowns)
+    
+    silence_dataset = cv_silence.concatenate(sc_only_silence)
+    silence_dataset = silence_dataset.shuffle(50000)
+    silence_dataset = silence_dataset.take(num_silences)
+    
     # Combine the datasets
+    combined_dataset_str = cv_only_positive.concatenate(total_unknown).concatenate(silence_dataset)
+    
     
     def map_string_to_int(x, y_str):
         # Use tf.case for slightly cleaner nested conditions
@@ -216,7 +219,6 @@ def combine_cv_sc(
 
         # Return the full element structure (audio, integer_label)
         return x, label_int
-    combined_dataset_str = cv_only_positive.concatenate(total_unknown).concatenate(sc_only_silence)
     combined_dataset_int = combined_dataset_str.map(map_string_to_int, num_parallel_calls=tf.data.AUTOTUNE)
     combined_dataset_int = combined_dataset_int.filter(lambda x, y_int: y_int != -1)
     return combined_dataset_int
@@ -240,14 +242,14 @@ def get_common_voice_dataset(
         train_sc, val_sc, test_sc, info = download_datasets(sc_download_dir)
         
         printer.print("Loading Common Voice datasets...")
-        train_cv = get_cv_dataset('train', num_silences = 5400)
-        val_cv = get_cv_dataset('dev', num_silences=900)
-        test_cv = get_cv_dataset('test', num_silences=600)
+        train_cv = get_cv_dataset('train')
+        val_cv = get_cv_dataset('dev')
+        test_cv = get_cv_dataset('test')
         
         printer.print("Combining datasets...")
-        train_combined = combine_cv_sc(train_cv, train_sc, num_unknowns=5200)
-        val_combined = combine_cv_sc(val_cv, val_sc)
-        test_combined = combine_cv_sc(test_cv, test_sc)
+        train_combined = combine_cv_sc(train_cv, train_sc, num_unknowns=5805, num_silences = 5805)
+        val_combined = combine_cv_sc(val_cv, val_sc, num_unknowns=1000, num_silences=1000)
+        test_combined = combine_cv_sc(test_cv, test_sc, num_unknowns=1000, num_silences=1000)
         
         printer.print("Generating spectrograms...")
         train_specs = convert_to_specs(
@@ -307,19 +309,29 @@ def count_classes(dataset, name):
         desc=f"Counting classes in {name} set",
         unit=' Samples'
     )
+    label_counts = {
+        0 : 0,
+        1 : 0,
+        2 : 0,
+        3 : 0,
+    }
+    
     for _, y in progress_bar:
-        if y.numpy() not in label_counts:
-            label_counts[int(y.numpy())] = 1
-        else:
-            label_counts[int(y.numpy())] += 1
+        label_counts[int(y.numpy())] += 1
     printer.print(label_counts)
     
     with open(f"data/combined/{name}_class_counts.json", "w") as f:
         json.dump(label_counts, f, indent=4)
+    printer.print(f"Class counts saved to {name}_class_counts.json")
+
+import concurrent.futures
 
 if __name__ == "__main__":
-    train, val, test, spec, info = get_common_voice_dataset(save=True, recompute=False)
     
-    count_classes(train, "train")
-    count_classes(val, "val")
-    count_classes(test, "test")
+    threadpool = concurrent.futures.ThreadPoolExecutor(max_workers=16)
+    train, val, test, spec, info = get_common_voice_dataset(save=False, recompute=True)
+    
+    threadpool.submit(count_classes, train, "train")
+    threadpool.submit(count_classes, val, "val")
+    threadpool.submit(count_classes, test, "test")
+    threadpool.shutdown(wait=True)

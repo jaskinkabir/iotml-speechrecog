@@ -223,3 +223,11 @@ class SaveBestMetCallback(callbacks.Callback):
         end = time.perf_counter_ns()
         duration_ms = (end - start) / 1_000_000
         self.printer.print(f"save func took {duration_ms:.4f} ms", color=Colors.YELLOW)
+        
+class SaveDistillerCallback(SaveBestMetCallback):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.printer = ColorPrinter(color=Colors.CYAN)
+        self.printer.print(f"SaveDistillerCallback initialized with model name: {self.model_name}")
+    def save_model(self):
+        self.model.student.save(self.model_path)
