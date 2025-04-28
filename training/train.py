@@ -8,11 +8,11 @@ import time
 from jlib.jutils import ColorPrinter, Colors
 from jlib.gwap import softmax_constraint
 
-P_DROP = 0.2
-L2 = 1e-5
+P_DROP = 0.25
+L2 = 3e-5
 BATCH_SIZE = 64
 VAL_BATCH_SIZE = 3178
-LEARNING_RATE = 4e-4
+LEARNING_RATE = 2e-4
 EPOCHS = 150
 MODEL_NAME = 'gwep-distill-scratch'
 
@@ -153,6 +153,8 @@ model = TransferableModel(
         metrics.SparseCategoricalAccuracy(name='accuracy'),
         TPRFPR(name='ff-tpr', metric=TPRFPR.TPR, label=1),
         TPRFPR(name='ff-fpr', metric=TPRFPR.FPR, label=1),
+        TPRFPR(name='0-tpr', metric=TPRFPR.TPR, label=0),
+        TPRFPR(name='0-fpr', metric=TPRFPR.FPR, label=0),
     ],
     optimizer = optimizers.AdamW(
         learning_rate=LEARNING_RATE,
