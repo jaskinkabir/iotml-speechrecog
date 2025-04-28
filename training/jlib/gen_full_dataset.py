@@ -5,7 +5,7 @@ import pathlib
 import pickle
 import time
 from tensorflow.lite.experimental.microfrontend.python.ops import audio_microfrontend_op 
-from jlib.jutils import ColorPrinter, Colors
+from jutils import ColorPrinter, Colors
 printer = ColorPrinter(Colors.GREEN)
 
 i16min = -2**15
@@ -256,7 +256,7 @@ def get_datasets(
     n_channels = 32,
     window_size_ms = 64,
     window_stride_ms = 48,
-    noise_levels = [0.05, 0.1, 0.15, 0.2, 0.25, .1, .1, .1]   
+    noise_levels = [0.05, 0.1, 0.15, 0.2, 0.25, .1, .1, .1]
 ):
     """
     Get the datasets, either by downloading or loading from disk.
@@ -281,15 +281,3 @@ def get_datasets(
     else:
         printer.print("Datasets loaded successfully from disk.")
         return train, val, test, spec, info
-    
-
-train, val, test, spec, info = get_datasets()
-
-
-for spec, label in train.take(1):
-    printer.print(f"Spec shape: {spec.shape}, Label: {label.numpy()}")
-    # Check the shape of the spectrogram and label
-    # Check the dtype of the spectrogram
-    printer.print(f"Spectrogram dtype: {spec.dtype}")
-    # Check the range of values in the spectrogram
-    printer.print(f"Spectrogram min: {tf.reduce_min(spec).numpy()}, max: {tf.reduce_max(spec).numpy()}")

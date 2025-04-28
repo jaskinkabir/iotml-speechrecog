@@ -4,12 +4,13 @@ import tensorflow_io
 import tensorflow as tf
 import os
 import pandas as pd
+from tqdm import tqdm
 import pathlib
 import pickle
 import time
 from tensorflow.lite.experimental.microfrontend.python.ops import audio_microfrontend_op
 from jutils import ColorPrinter, Colors, assert_dir, assert_file
-from gen_full_dataset import get_datasets
+from gen_full_dataset import download_datasets, convert_to_specs, load_datasets, save_datasets
 printer = ColorPrinter(Colors.GREEN)
 
 i16_max = 2**15 - 1
@@ -32,33 +33,108 @@ idx_to_word = {
     3: 'silence',
 }
 
-def trim_noise(x: tf.Tensor) -> tf.Tensor:
-    """Cut the first second and get the next second"""
-    
-    return x
+
 def cast_to_int16(x: tf.Tensor) -> tf.Tensor:
     x = tf.divide(tf.add(x, 1), 2)
     x = tf.add(tf.multiply(x, i16_range), i16_min)
     x = tf.cast(x, tf.int16)
     return x
-def get_waveform(file_path):
-    """Decode an MP3 file to a tensor."""
+
+def get_silence(file_path, wav_len=16000): # Add wav_len parameter
+    """Get the initial silence (up to wav_len) from an MP3 file."""
     file = tf.io.read_file(file_path)
     audio: tf.Tensor = tensorflow_io.audio.decode_mp3(file)
-    audio = tfio.audio.resample(audio, rate_in=48000, rate_out=16000)
-    
-    pos = tfio.audio.trim(audio, axis=0, epsilon=0.02)
-    start = pos[0][0]
-    end = pos[1][0]
-    audio = audio[start:end]
 
+    if tf.shape(audio)[-1] == 2:
+        audio = tf.reduce_mean(audio, axis=-1) # Convert stereo to mono
+    elif tf.shape(audio)[-1] == 1:
+        audio = tf.squeeze(audio, axis=-1)
+
+    audio = tfio.audio.resample(
+        audio,
+        rate_in=tf.cast(48000, tf.int64),
+        rate_out=tf.cast(16000, tf.int64)
+    )
+
+    # Get start index (end of initial silence)
+    pos = tfio.audio.trim(audio, axis=0, epsilon=0.015)
+    start_index = tf.cast(pos[0], dtype=tf.int32)
+
+    # Slice the initial silence
+    silence_duration = start_index
+    begin = tf.constant([0], dtype=tf.int32) # Start at the beginning
+    size = tf.stack([silence_duration])
+
+    # Use tf.cond to handle cases where trim finds no silence at the start
+    silence = tf.cond(
+        silence_duration > 0,
+        lambda: tf.slice(audio, begin, size),
+        lambda: tf.clip_by_value(
+            tf.random.normal(
+                [wav_len],
+                stddev=0.25,
+                dtype=audio.dtype
+            ),
+            -1,
+            1
+        )
+    ) # Generate random noise if no silence found
+
+    # Pad or truncate to wav_len
+    silence_len = tf.shape(silence)[0]
+    padding = wav_len - silence_len
+    # Pad if too short
+    silence = tf.cond(padding > 0,
+                      lambda: tf.pad(silence, [[0, padding]]),
+                      lambda: silence)
+    # Truncate if too long
+    silence = tf.cond(silence_len > wav_len,
+                      lambda: tf.slice(silence, [0], [wav_len]),
+                      lambda: silence)
+    # Ensure final shape is set correctly
+    silence.set_shape([wav_len])
+
+    return cast_to_int16(silence)
     
+    
+def get_waveform(file_path):
+    """Decode an MP3 file to a tensor"""
+    file = tf.io.read_file(file_path)
+    audio: tf.Tensor = tensorflow_io.audio.decode_mp3(file)
+    
+    if tf.shape(audio)[-1] == 2:
+        audio = tf.reduce_mean(audio, axis=-1) # Convert stereo to mono
+    elif tf.shape(audio)[-1] == 1:
+        audio = tf.squeeze(audio, axis=-1)
+
+    audio = tfio.audio.resample(
+        audio,
+        rate_in=tf.cast(48000, tf.int64), # Use tf.cast for safety
+        rate_out=tf.cast(16000, tf.int64) # Use tf.cast for safety
+    )
+
+    # Get start and end indices correctly
+    pos = tfio.audio.trim(audio, axis=0, epsilon=0.015) # pos shape [2]
+    start_index = tf.cast(pos[0], dtype=tf.int32) # Correct indexing
+    end_index = tf.cast(pos[1], dtype=tf.int32)   # Correct indexing
+    duration = end_index - start_index
+
+    def slice_mono_audio():
+        begin = tf.stack([start_index]) # Shape [1]
+        size = tf.stack([duration])     # Shape [1]
+        return tf.slice(audio, begin, size)
+
+    # Use tf.cond with the simplified slice function
+    audio = tf.cond(duration > 0,
+                    slice_mono_audio,
+                    lambda: tf.constant([], dtype=audio.dtype)) # Shape [0]
+
+    # Cast to int16 *after* all float processing
     audio = cast_to_int16(audio)
-    #audio = tf.expand_dims(audio, axis=-1)
     return audio
-
+    
 data_root = 'data/cv-corpus-7.0-singleword/en/'
-def get_cv_dataset(split: str):
+def get_cv_dataset(split: str, num_silences: int = 1000) -> tf.data.Dataset:
     tsv = os.path.join(data_root, f'{split}.tsv')
     tsv = pd.read_csv(tsv, sep='\t')
     tsv = tsv[['path', 'sentence']]
@@ -66,9 +142,21 @@ def get_cv_dataset(split: str):
     clips_dir = os.path.join(data_root, 'clips')
     tsv['path'] = tsv['path'].apply(lambda x: os.path.join(clips_dir, str(x)))
     
+    # tsv['waveform'] = tsv['path'].apply(lambda x: get_waveform(x))
+    # printer.print("done waveform test")
+    
     # Convert to tf.data.Dataset
-    dataset = tf.data.Dataset.from_tensor_slices((tsv['path'].values, tsv['sentence'].values))
-    dataset = dataset.map(lambda x, y: (get_waveform(x), y), num_parallel_calls=tf.data.AUTOTUNE)
+    file_dataset = tf.data.Dataset.from_tensor_slices((tsv['path'].values, tsv['sentence'].values))
+    
+    dataset = file_dataset.map(lambda x, y: (get_waveform(x), y), num_parallel_calls=tf.data.AUTOTUNE)
+    
+    silence_dataset = file_dataset.map(lambda x, y: (get_silence(x), 'silence'), num_parallel_calls=tf.data.AUTOTUNE)
+    silence_dataset = silence_dataset.shuffle(1000)
+    silence_dataset = silence_dataset.take(num_silences)
+    
+    dataset = dataset.concatenate(silence_dataset)
+    dataset = dataset.filter(lambda x, y: tf.greater(tf.shape(x)[0], 0)) # Filter out empty tensors
+    
     return dataset
 
 def combine_cv_sc(
@@ -84,34 +172,148 @@ def combine_cv_sc(
     }   
     
     # Combine the datasets
-    cv_only_positive = cv_dataset.filter(lambda x, y: tf.logical_or(
-        tf.equal(y, 'Firefox'),
-        tf.equal(y, 'zero')
-    ))
+    cv_only_positive = cv_dataset.filter(
+        lambda x, y: tf.logical_or(
+            tf.logical_or(
+                tf.equal(y, 'Firefox'),
+                tf.equal(y, 'zero'),
+            ),
+            tf.equal(y, 'silence')
+        )
+    )
     
-    cv_without_positive = cv_dataset.filter(lambda x, y: tf.logical_not(
-                                                            tf.logical_or(
-                                                                tf.equal(y, 'Firefox'),
-                                                                tf.equal(y, 'zero')
-                                                            )))
-    cv_without_positive = cv_without_positive.map(lambda x, y: (x, 'unkown'), num_parallel_calls=tf.data.AUTOTUNE)
-    sc_without_silence = sc_dataset.filter(lambda x, y: tf.equal(y, 10))
+    cv_unknown = cv_dataset.filter(
+        lambda x, y: tf.logical_and(
+            tf.logical_and(
+                tf.not_equal(y, 'Firefox'),
+                tf.not_equal(y, 'zero'),
+            ),
+            tf.not_equal(y, 'silence')
+        )
+    )  
+    cv_unknown = cv_unknown.map(lambda x, y: (x, 'unknown'), num_parallel_calls=tf.data.AUTOTUNE)
+    
+    sc_without_silence = sc_dataset.filter(lambda x, y: tf.not_equal(y, 10))
     sc_without_silence = sc_without_silence.map(lambda x, y: (x, 'unknown'), num_parallel_calls=tf.data.AUTOTUNE)
-    total_unknown = cv_without_positive.concatenate(sc_without_silence)
+    total_unknown = cv_unknown.concatenate(sc_without_silence)
     total_unknown = total_unknown.shuffle(1000)
     total_unknown = total_unknown.take(num_unknowns)
     
-    # Combine the datasets
-    combined_dataset = cv_only_positive.concatenate(total_unknown)
-    combined_dataset.map(lambda x, y: (x, word_to_idx[y]), num_parallel_calls=tf.data.AUTOTUNE)
-    return combined_dataset
+    sc_only_silence = sc_dataset.filter(lambda x, y: tf.equal(y, 10))
+    sc_only_silence = sc_only_silence.map(lambda x, y: (x, 'silence'), num_parallel_calls=tf.data.AUTOTUNE)
     
+    # Combine the datasets
+    
+    def map_string_to_int(x, y_str):
+        # Use tf.case for slightly cleaner nested conditions
+        label_int = tf.case([
+            (tf.equal(y_str, 'Firefox'), lambda: tf.constant(0, dtype=tf.int64)),
+            (tf.equal(y_str, 'zero'), lambda: tf.constant(1, dtype=tf.int64)),
+            (tf.equal(y_str, 'unknown'), lambda: tf.constant(2, dtype=tf.int64)), # Corrected typo
+            (tf.equal(y_str, 'silence'), lambda: tf.constant(3, dtype=tf.int64))
+        ], default=lambda: tf.constant(-1, dtype=tf.int64), exclusive=True) # Default for safety
 
-test = get_cv_dataset('test')
-sum_len = 0
-cnt = 0
+        # Return the full element structure (audio, integer_label)
+        return x, label_int
+    combined_dataset_str = cv_only_positive.concatenate(total_unknown).concatenate(sc_only_silence)
+    combined_dataset_int = combined_dataset_str.map(map_string_to_int, num_parallel_calls=tf.data.AUTOTUNE)
+    combined_dataset_int = combined_dataset_int.filter(lambda x, y_int: y_int != -1)
+    return combined_dataset_int
+    
+def get_common_voice_dataset(
+    sc_download_dir='data/speech_commands',
+    save_dir='data/combined',
+    wav_len=16000,
+    fsamp = 16000,
+    n_channels = 32,
+    window_size_ms = 64,
+    window_stride_ms = 48,
+    noise_levels = [0.05, 0.1, 0.15, 0.2],
+    save = True,
+):
+    train_specs, val_specs, test_specs, spec, info = load_datasets(save_dir)
+    
+    if train_specs is None:
+        printer.print("Datasets not found or loading failed. Downloading new datasets...")
+        train_sc, val_sc, test_sc, info = download_datasets(sc_download_dir)
+        
+        printer.print("Loading Common Voice datasets...")
+        train_cv = get_cv_dataset('train', num_silences = 5000)
+        val_cv = get_cv_dataset('dev', num_silences=900)
+        test_cv = get_cv_dataset('test', num_silences=600)
+        
+        printer.print("Combining datasets...")
+        train_combined = combine_cv_sc(train_cv, train_sc, num_unknowns=5200)
+        val_combined = combine_cv_sc(val_cv, val_sc)
+        test_combined = combine_cv_sc(test_cv, test_sc)
+        
+        printer.print("Generating spectrograms...")
+        train_specs = convert_to_specs(
+            train_combined,
+            wav_len=wav_len,
+            fsamp = fsamp,
+            n_channels = n_channels,
+            window_size_ms = window_size_ms,
+            window_stride_ms = window_stride_ms,
+            noise_levels = noise_levels,
+            max_label = 1,
+        )   
+        
+        val_specs = convert_to_specs(
+            val_combined,
+            wav_len=wav_len,
+            fsamp = fsamp,
+            n_channels = n_channels,
+            window_size_ms = window_size_ms,
+            window_stride_ms = window_stride_ms,
+            max_label = 1,
+            noise_levels = None,
+        )
+        
+        test_specs = convert_to_specs(
+            test_combined,
+            wav_len=wav_len,
+            fsamp = fsamp,
+            n_channels = n_channels,
+            window_size_ms = window_size_ms,
+            window_stride_ms = window_stride_ms,
+            max_label = 1,
+            noise_levels = None,
+        )
+        
+        if save:
+            printer.print("Saving datasets to disk...")
+            save_datasets(
+                train_specs,
+                val_specs,
+                test_specs,
+                train_specs.element_spec,
+                info,
+                save_dir
+            )
+        
+        return train_specs, val_specs, test_specs, train_specs.element_spec, info
+    else:
+        printer.print("Datasets loaded successfully from disk.")
+        return train_specs, val_specs, test_specs, spec, info
 
-for x, y in test:
-    sum_len += x.shape[0] / 16000
-    cnt += 1
-print(f"Average length: {sum_len / cnt:.2f} seconds")
+def count_classes(dataset, name):
+    label_counts = {}
+    progress_bar = tqdm(
+        iterable=dataset,
+        desc=f"Counting classes in {name} set",
+        unit=' Samples'
+    )
+    for _, y in progress_bar:
+        if y.numpy() not in label_counts:
+            label_counts[y.numpy()] = 1
+        else:
+            label_counts[y.numpy()] += 1
+    printer.print(label_counts)
+
+if __name__ == "__main__":
+    train, val, test, spec, info = get_common_voice_dataset(save=True)
+    
+    count_classes(train, "train")
+    count_classes(val, "val")
+    count_classes(test, "test")
