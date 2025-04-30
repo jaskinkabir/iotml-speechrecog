@@ -6,6 +6,8 @@ import pickle
 import time
 from tensorflow.lite.experimental.microfrontend.python.ops import audio_microfrontend_op 
 from .jutils import ColorPrinter, Colors
+from concurrent import futures
+
 printer = ColorPrinter(Colors.GREEN)
 
 i16min = -2**15
@@ -144,11 +146,17 @@ def save_datasets(
     info_save_path = os.path.join(save_dir, 'info.pkl')
 
     printer.print(f"Saving training dataset to {train_save_path}...")
-    tf.data.Dataset.save(train_ds, train_save_path)
     printer.print(f"Saving validation dataset to {val_save_path}...")
-    tf.data.Dataset.save(val_ds, val_save_path)
     printer.print(f"Saving test dataset to {test_save_path}...")
-    tf.data.Dataset.save(test_ds, test_save_path)
+    
+    
+    pool = futures.ThreadPoolExecutor(max_workers=3)
+    pool.submit(train_ds.save, train_save_path)
+    pool.submit(val_ds.save, val_save_path)
+    pool.submit(test_ds.save, test_save_path)
+    pool.shutdown(wait=True)
+    printer.print("Datasets saved successfully.")
+    
 
     printer.print(f"Saving element spec to {spec_save_path}...")
     with open(spec_save_path, 'wb') as f:
@@ -220,9 +228,6 @@ def load_datasets(save_dir): # Keep batch_size param for potential future use, b
     # Shuffling should generally be done before batching
     # Apply shuffling here as it operates on individual elements
     printer.print("Shuffling, Caching, and Prefetching loaded datasets...")
-    # Use a smaller shuffle buffer if memory is a concern, otherwise 10000 is often fine
-    train_ds = train_ds.shuffle(10000)
-    val_ds = val_ds.shuffle(1000)   # Shuffle validation too for consistency if needed
 
     # Cache the datasets in memory after shuffling
     # If the dataset is too large for RAM, consider caching to a file:

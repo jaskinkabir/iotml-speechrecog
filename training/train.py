@@ -14,7 +14,7 @@ BATCH_SIZE = 64
 VAL_BATCH_SIZE = 3178
 LEARNING_RATE = 2e-4
 EPOCHS = 150
-MODEL_NAME = 'gwep-distill-scratch'
+MODEL_NAME = 'gwep'
 
 printer = ColorPrinter(color=Colors.BLUE)
 
@@ -22,7 +22,7 @@ printer = ColorPrinter(color=Colors.BLUE)
 
 # Load datasets (these are unbatched from get_datasets using TFRecords)
 start = time.perf_counter()
-train, val, test, spec, info = get_common_voice_dataset()
+train, val, test, spec, info = get_common_voice_dataset(recompute=True)
 end_dataloading = time.perf_counter()
 printer.print(f"Dataset loading time: {end_dataloading - start:.2f} seconds")
 if train is None:
