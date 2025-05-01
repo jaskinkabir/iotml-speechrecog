@@ -1,0 +1,14 @@
+{
+    "load_from_disk": false,
+    "model_name": "gwep-sc",
+    "teacher_name": "default_teacher",
+    "train_batch_size": 64,
+    "val_batch_size": 1262,
+    "p_drop": 0.15,
+    "l2": 1e-05,
+    "epochs": 150,
+    "learning_rate": 5e-05,
+    "alpha": 0.5,
+    "temperature": 1.0,
+    "checkpoint_dir": "checkpoints/"
+}

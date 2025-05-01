@@ -6,15 +6,27 @@ from jlib.classifier import TransferableModel, gen_conv_block, gen_dense_block
 from jlib.get_common_voice import get_common_voice_dataset
 import time
 from jlib.jutils import ColorPrinter, Colors
+from jlib.trainingconfig import TrainingConfig
 from jlib.gwap import softmax_constraint
 
-P_DROP = 0.25
-L2 = 2e-5
-BATCH_SIZE = 64
-VAL_BATCH_SIZE = 3178
-LEARNING_RATE = 2e-4
-EPOCHS = 150
-MODEL_NAME = 'gwep-distill-scratch'
+cfg = TrainingConfig(
+    load_from_disk=False,
+    model_name='gwep-sc',
+    train_batch_size=64,
+    val_batch_size=10000 // 6,
+    p_drop=0.15,
+    l2=2e-5,
+    epochs=150,
+    learning_rate=2e-5,
+)
+
+P_DROP = cfg.p_drop
+L2 = cfg.l2
+BATCH_SIZE = cfg.train_batch_size
+VAL_BATCH_SIZE = cfg.val_batch_size
+EPOCHS = cfg.epochs
+LEARNING_RATE = cfg.learning_rate
+MODEL_NAME = cfg.model_name
 
 printer = ColorPrinter(color=Colors.BLUE)
 

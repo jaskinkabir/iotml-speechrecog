@@ -3,17 +3,23 @@ from jlib.gen_full_dataset import get_datasets
 from tf_keras import optimizers, losses, metrics
 import time
 from jlib.jutils import ColorPrinter, Colors
+from jlib.trainingconfig import TrainingConfig
 import json
 import os
 
-P_DROP = 0.2
-L2 = 1e-5
-BATCH_SIZE = 128
-VAL_BATCH_SIZE = 10102 // 4 # Entire Dataset
-LEARNING_RATE = 1e-4
-EPOCHS = 150
-MODEL_NAME = 'gwap-large-nosm'
-CHECKPOINT_DIR = 'training/checkpoints' # Base directory for all checkpoints
+cfg = TrainingConfig(
+    load_from_disk=True,
+    model_name='gwep-transfer-sc',
+)
+
+P_DROP = cfg.p_drop
+L2 = cfg.l2
+BATCH_SIZE = cfg.train_batch_size
+VAL_BATCH_SIZE = cfg.val_batch_size
+EPOCHS = cfg.epochs
+LEARNING_RATE = cfg.learning_rate
+MODEL_NAME = cfg.model_name
+CHECKPOINT_DIR = cfg.checkpoint_dir
 
 printer = ColorPrinter(color=Colors.BLUE)
 

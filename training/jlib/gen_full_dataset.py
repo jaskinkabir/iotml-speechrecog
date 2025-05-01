@@ -221,8 +221,6 @@ def load_datasets(save_dir): # Keep batch_size param for potential future use, b
     # Apply shuffling here as it operates on individual elements
     printer.print("Shuffling, Caching, and Prefetching loaded datasets...")
     # Use a smaller shuffle buffer if memory is a concern, otherwise 10000 is often fine
-    train_ds = train_ds.shuffle(10000)
-    val_ds = val_ds.shuffle(1000)   # Shuffle validation too for consistency if needed
 
     # Cache the datasets in memory after shuffling
     # If the dataset is too large for RAM, consider caching to a file:
