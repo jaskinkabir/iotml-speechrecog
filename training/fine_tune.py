@@ -1,5 +1,5 @@
 from jlib.classifier import TransferableModel, gen_conv_block, gen_dense_block
-from jlib.gen_full_dataset import get_datasets
+from jlib.get_common_voice import get_common_voice_dataset
 from tf_keras import optimizers, losses, metrics, layers, models, regularizers
 import time
 from jlib.jutils import ColorPrinter, Colors
@@ -9,8 +9,15 @@ import json
 import os
 
 cfg = TrainingConfig(
-    load_from_disk=True,
+    load_from_disk=False,
     model_name='gwep-sc',
+    p_drop = 0.25,
+    learning_rate=1e-6,
+    l2 = 1e-5,
+    train_batch_size=128,
+    val_batch_size=3300,
+    checkpoint_dir='checkpoints',
+    epochs=100,
 )
 
 P_DROP = cfg.p_drop
@@ -29,7 +36,7 @@ printer = ColorPrinter(color=Colors.BLUE)
 
 # Load datasets (these are unbatched from get_datasets using TFRecords)
 start = time.perf_counter()
-train, val, test, spec, info = get_datasets()
+train, val, test, spec, info = get_common_voice_dataset()
 end_dataloading = time.perf_counter()
 printer.print(f"Dataset loading time: {end_dataloading - start:.2f} seconds")
 if train is None:
@@ -61,8 +68,9 @@ try:
             metrics.SparseCategoricalAccuracy(name='accuracy'),
             TPRFPR(name='0-tpr', metric=TPRFPR.TPR, label=1),
             TPRFPR(name='0-fpr', metric=TPRFPR.FPR, label=1),
-            TPRFPR(name='ff-tpr', metric=TPRFPR.TPR, label=1),
-            TPRFPR(name='ff-fpr', metric=TPRFPR.FPR, label=1),
+            TPRFPR(name='ff-tpr', metric=TPRFPR.TPR, label=0),
+            TPRFPR(name='ff-fpr', metric=TPRFPR.FPR, label=0),
+            TPRFPR(name='compr', metric=TPRFPR.COMBINED, label=0)
         ],
     )
     printer.print(f"Successfully loaded model '{MODEL_NAME}' from {os.path.join(CHECKPOINT_DIR, MODEL_NAME)}")
@@ -75,7 +83,11 @@ except Exception as e:
     printer.print(f"An unexpected error occurred during model loading: {e}", color=Colors.RED)
     exit()
 
-model.model.name = NEW_MODEL_NAME # Set the new model name
+model.model_name = NEW_MODEL_NAME
+
+for layer in model.model.layers:
+    if isinstance(layer, layers.Dropout):
+        layer.rate = P_DROP
 
 
 def gen_head(in_shape, num_classes=4):
@@ -87,7 +99,7 @@ def gen_head(in_shape, num_classes=4):
             kernel_size=in_shape[0:2],
             padding='valid',
             groups=in_shape[2],
-            use_bias=False,
+            use_bias=True,
             kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
             name = "GWeP"
     )(y)
@@ -109,7 +121,11 @@ def gen_head(in_shape, num_classes=4):
     )(y)
     return models.Model(inputs=x, outputs=y, name='Head')
 
-
+model.replace_head(
+    new_head=gen_head(model.backbone.output_shape[1:])
+) 
+# model.freeze_backbone()
+model.recompile()
 
 # Compile the loaded model (already done in from_dir and __init__)
 # model.model.compile(...) # Not needed if compile is handled within Classifier
@@ -128,7 +144,7 @@ hist = model.fit(
     fit_kwargs={
         'x': train,
         'validation_data': val,
-        'initial_epoch': initial_epoch, # Use determined initial epoch
+        'initial_epoch': 0, # Use determined initial epoch
         'epochs': EPOCHS,
         'use_multiprocessing': True,
         'workers': 16,
@@ -137,7 +153,8 @@ hist = model.fit(
     },
     callback_kwargs={
         'save_dir': CHECKPOINT_DIR, # Pass the base directory
-        'reset_best_met': False, # Keep the best metric from previous training
+        'reset_best_met': True, # Keep the best metric from previous training
+        'monitor' : 'val_compr'
     }
 )
 
