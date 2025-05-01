@@ -10,7 +10,7 @@ import os
 
 cfg = TrainingConfig(
     load_from_disk=True,
-    model_name='gwep-sc',
+    model_name='gap-sc',
 )
 
 P_DROP = cfg.p_drop
