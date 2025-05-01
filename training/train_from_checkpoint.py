@@ -4,6 +4,7 @@ from tf_keras import optimizers, losses, metrics
 import time
 from jlib.jutils import ColorPrinter, Colors
 from jlib.trainingconfig import TrainingConfig
+from jlib.tprfpr import TPRFPR
 import json
 import os
 
@@ -16,7 +17,7 @@ P_DROP = cfg.p_drop
 L2 = cfg.l2
 BATCH_SIZE = cfg.train_batch_size
 VAL_BATCH_SIZE = cfg.val_batch_size
-EPOCHS = cfg.epochs
+EPOCHS = 100
 LEARNING_RATE = cfg.learning_rate
 MODEL_NAME = cfg.model_name
 CHECKPOINT_DIR = cfg.checkpoint_dir
@@ -80,11 +81,12 @@ try:
     model = TransferableModel.from_dir(
         checkpoint_dir=CHECKPOINT_DIR, # Pass the base directory
         model_name=MODEL_NAME,    # Pass the specific model name
-        optimizer=optimizers.Adam(learning_rate=LEARNING_RATE),
+        optimizer=optimizers.AdamW(learning_rate=LEARNING_RATE),
         loss=losses.SparseCategoricalCrossentropy(from_logits=True),
         metrics=[
             metrics.SparseCategoricalAccuracy(name='accuracy'),
-            metrics.SparseCategoricalCrossentropy(name='loss'),
+            TPRFPR(name='ff-tpr', metric=TPRFPR.TPR, label=1),
+            TPRFPR(name='ff-fpr', metric=TPRFPR.FPR, label=1),
         ],
     )
     printer.print(f"Successfully loaded model '{MODEL_NAME}' from {os.path.join(CHECKPOINT_DIR, MODEL_NAME)}")
