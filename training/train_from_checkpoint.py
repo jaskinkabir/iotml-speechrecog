@@ -9,7 +9,7 @@ import os
 
 cfg = TrainingConfig(
     load_from_disk=True,
-    model_name='gwep-transfer-sc',
+    model_name='gwep-sc',
 )
 
 P_DROP = cfg.p_drop
