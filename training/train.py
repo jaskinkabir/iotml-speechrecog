@@ -11,7 +11,7 @@ from jlib.gwap import softmax_constraint
 
 cfg = TrainingConfig(
     load_from_disk=False,
-    model_name='gwep-sc',
+    model_name='gwap-sc',
     train_batch_size=64,
     val_batch_size=10000 // 6,
     p_drop=0.15,
@@ -132,7 +132,7 @@ def gen_head(in_shape, num_classes=4):
             groups=in_shape[2],
             use_bias=False,
             kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
-            #kernel_constraint=softmax_constraint(), # Apply softmax constraint
+            kernel_constraint=softmax_constraint(), # Apply softmax constraint
             name = "GWeP"
     )(y)
     y = layers.Flatten()(y)
