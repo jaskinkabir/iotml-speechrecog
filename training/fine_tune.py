@@ -124,7 +124,7 @@ def gen_head(in_shape, num_classes=4):
 model.replace_head(
     new_head=gen_head(model.backbone.output_shape[1:])
 ) 
-# model.freeze_backbone()
+model.freeze_backbone()
 model.recompile()
 
 # Compile the loaded model (already done in from_dir and __init__)
