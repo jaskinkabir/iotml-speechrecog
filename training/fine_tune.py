@@ -11,9 +11,9 @@ import os
 cfg = TrainingConfig(
     load_from_disk=False,
     model_name='gwep-sc',
-    p_drop = 0.15,
-    learning_rate=1e-4,
-    l2 = 1e-5,
+    p_drop = 0.2,
+    learning_rate=5e-5,
+    l2 = 2e-5,
     train_batch_size=128,
     val_batch_size=3300,
     checkpoint_dir='checkpoints',
@@ -107,7 +107,7 @@ def gen_head(in_shape, num_classes=4):
     #y = layers.GlobalAveragePooling2D()(y)
     y = gen_dense_block(
         dense=layers.Dense(
-            units=16,
+            units=32,
             kernel_regularizer=regularizers.l2(L2),
             name = "Dense0"
         ),
