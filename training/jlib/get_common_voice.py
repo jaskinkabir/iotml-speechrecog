@@ -197,11 +197,11 @@ def combine_cv_sc(
     sc_only_silence = sc_only_silence.map(lambda x, y: (x, 'silence'), num_parallel_calls=tf.data.AUTOTUNE)
     
     total_unknown = cv_unknown.concatenate(sc_without_silence)
-    total_unknown = total_unknown.shuffle(50000)
+    total_unknown = total_unknown.shuffle(1000)
     total_unknown = total_unknown.take(num_unknowns)
     
     silence_dataset = cv_silence.concatenate(sc_only_silence)
-    silence_dataset = silence_dataset.shuffle(50000)
+    silence_dataset = silence_dataset.shuffle(1000)
     silence_dataset = silence_dataset.take(num_silences)
     
     # Combine the datasets
@@ -239,19 +239,68 @@ def augment_spectrograms(
         lambda x, y: tf.reduce_any(tf.not_equal(y, augment_classes))
     )
     
-    def apply_time_mask(x, y):
-        x = tfio.audio.time_mask(x, time_param)
-        return x, y
-    def apply_freq_mask(x, y):
-        x = tfio.audio.freq_mask(x, freq_param)
-        return x, y
+    def apply_manual_freq_mask(x, y, freq_param_local):
+        # x shape: [time, freq, channels] e.g., [20, 32, 1]
+        spectrogram_shape = tf.shape(x)
+        # time_steps = spectrogram_shape[0] # Not needed for freq mask
+        freq_bins = spectrogram_shape[1]
+        
+        # Choose random start frequency f0
+        f = tf.minimum(freq_param_local, freq_bins) # Actual mask length
+        max_val = tf.maximum(0, freq_bins - f + 1)
+        f0 = tf.random.uniform(shape=(), minval=0, maxval=max_val, dtype=tf.int32)
+
+        # Create the boolean mask for the frequency dimension
+        freq_mask_indices = tf.range(f0, f0 + f)
+        freq_mask_bool = tf.reduce_any(tf.equal(tf.range(freq_bins)[:, tf.newaxis], freq_mask_indices), axis=1)
+
+        # Expand the mask to be broadcastable with the spectrogram [1, freq, 1]
+        broadcastable_mask = freq_mask_bool[tf.newaxis, :, tf.newaxis]
+
+        # Apply the mask using tf.where
+        masked_spectrogram = tf.where(broadcastable_mask, tf.zeros_like(x), x)
+        
+        # Ensure the shape is preserved
+        masked_spectrogram = tf.ensure_shape(masked_spectrogram, x.shape)
+
+        return masked_spectrogram, y
+
+    def apply_manual_time_mask(x, y, time_param_local):
+        # x shape: [time, freq, channels] e.g., [20, 32, 1]
+        spectrogram_shape = tf.shape(x)
+        time_steps = spectrogram_shape[0]
+        # freq_bins = spectrogram_shape[1] # Not needed for broadcasting with tf.where
+
+        # Choose random start time t0
+        # Ensure t0 allows the mask of length time_param_local to fit
+        t = tf.minimum(time_param_local, time_steps) # Actual mask length
+        # Ensure maxval is non-negative for uniform distribution
+        max_val = tf.maximum(0, time_steps - t + 1)
+        t0 = tf.random.uniform(shape=(), minval=0, maxval=max_val, dtype=tf.int32)
+
+        # Create the boolean mask for the time dimension
+        time_mask_indices = tf.range(t0, t0 + t)
+        time_mask_bool = tf.reduce_any(tf.equal(tf.range(time_steps)[:, tf.newaxis], time_mask_indices), axis=1)
+
+        # Expand the mask to be broadcastable with the spectrogram [time, 1, 1]
+        broadcastable_mask = time_mask_bool[:, tf.newaxis, tf.newaxis]
+
+        # Apply the mask using tf.where
+        # tf.where handles broadcasting the mask and the zero value
+        masked_spectrogram = tf.where(broadcastable_mask, tf.zeros_like(x), x)
+
+        return masked_spectrogram, y
     
     positive_ds = positive_ds.shuffle(1000)
 
     time_ds = positive_ds.take(time_masks).map(
-        apply_time_mask, num_parallel_calls=tf.data.AUTOTUNE)
+        # Use the manual implementation
+        lambda spec, label: apply_manual_time_mask(spec, label, time_param_local=time_param),
+        num_parallel_calls=tf.data.AUTOTUNE)
     freq_ds = positive_ds.take(freq_masks).map(
-        apply_freq_mask, num_parallel_calls=tf.data.AUTOTUNE)
+        # Use the manual frequency mask implementation
+        lambda spec, label: apply_manual_freq_mask(spec, label, freq_param_local=freq_param),
+        num_parallel_calls=tf.data.AUTOTUNE)
     
     aug_ds = negative_ds.concatenate(
             time_ds
@@ -290,7 +339,7 @@ def get_common_voice_dataset(
         test_cv = get_cv_dataset('test')
         
         printer.print("Combining datasets...")
-        train_combined = combine_cv_sc(train_cv, train_sc, num_unknowns=5805, num_silences = 5805)
+        train_combined = combine_cv_sc(train_cv, train_sc, num_unknowns=15000, num_silences = 15000)
         val_combined = combine_cv_sc(val_cv, val_sc, num_unknowns=1000, num_silences=1000)
         test_combined = combine_cv_sc(test_cv, test_sc, num_unknowns=1000, num_silences=1000)
         
@@ -336,6 +385,11 @@ def get_common_voice_dataset(
             noise_levels = None,
         )
         
+        if count:
+            printer.print("Counting classes in datasets...")
+            count_classes(train_specs, "train")
+            count_classes(val_specs, "val")
+            count_classes(test_specs, "test")
         if save:
             printer.print("Saving datasets to disk...")
             save_datasets(
@@ -346,11 +400,6 @@ def get_common_voice_dataset(
                 info,
                 save_dir
             )
-        if count:
-            printer.print("Counting classes in datasets...")
-            count_classes(train_combined, "train")
-            count_classes(val_combined, "val")
-            count_classes(test_combined, "test")
         printer.print("Datasets loaded successfully.")
         
         return train_specs, val_specs, test_specs, train_specs.element_spec, info

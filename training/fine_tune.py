@@ -11,8 +11,8 @@ import os
 cfg = TrainingConfig(
     load_from_disk=False,
     model_name='gwep-sc',
-    p_drop = 0.25,
-    learning_rate=1e-6,
+    p_drop = 0.15,
+    learning_rate=1e-4,
     l2 = 1e-5,
     train_batch_size=128,
     val_batch_size=3300,
@@ -36,7 +36,7 @@ printer = ColorPrinter(color=Colors.BLUE)
 
 # Load datasets (these are unbatched from get_datasets using TFRecords)
 start = time.perf_counter()
-train, val, test, spec, info = get_common_voice_dataset()
+train, val, test, spec, info = get_common_voice_dataset(recompute=False, save=True, count=True)
 end_dataloading = time.perf_counter()
 printer.print(f"Dataset loading time: {end_dataloading - start:.2f} seconds")
 if train is None:
