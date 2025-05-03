@@ -1,5 +1,5 @@
 from jlib.classifier import TransferableModel
-from jlib.gen_full_dataset import get_datasets
+from jlib.get_common_voice import get_common_voice_dataset
 from tf_keras import optimizers, losses, metrics
 import time
 from jlib.jutils import ColorPrinter, Colors
@@ -10,15 +10,15 @@ import os
 
 cfg = TrainingConfig(
     load_from_disk=True,
-    model_name='gap-sc',
+    model_name='gwep-cv',
 )
 
 P_DROP = cfg.p_drop
-L2 = cfg.l2
+L2 = cfg.l2 * 1.1
 BATCH_SIZE = cfg.train_batch_size
 VAL_BATCH_SIZE = cfg.val_batch_size
-EPOCHS = 100
-LEARNING_RATE = cfg.learning_rate
+EPOCHS = 200
+LEARNING_RATE = cfg.learning_rate * 0.1
 MODEL_NAME = cfg.model_name
 CHECKPOINT_DIR = cfg.checkpoint_dir
 
@@ -28,7 +28,7 @@ printer = ColorPrinter(color=Colors.BLUE)
 
 # Load datasets (these are unbatched from get_datasets using TFRecords)
 start = time.perf_counter()
-train, val, test, spec, info = get_datasets()
+train, val, test, spec, info = get_common_voice_dataset()
 end_dataloading = time.perf_counter()
 printer.print(f"Dataset loading time: {end_dataloading - start:.2f} seconds")
 if train is None:

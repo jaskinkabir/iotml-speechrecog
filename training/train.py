@@ -11,13 +11,13 @@ from jlib.gwap import softmax_constraint
 
 cfg = TrainingConfig(
     load_from_disk=False,
-    model_name='gwap-sc',
+    model_name='gwep-cv-scratch',
     train_batch_size=64,
-    val_batch_size=10000 // 6,
+    val_batch_size=10102 // 8,
     p_drop=0.15,
-    l2=2e-5,
+    l2=1e-5,
     epochs=150,
-    learning_rate=2e-5,
+    learning_rate=5e-5,
 )
 
 P_DROP = cfg.p_drop
@@ -124,6 +124,7 @@ def gen_backbone():
 def gen_head(in_shape, num_classes=4):
     x = layers.Input(in_shape)
     y = x
+
     y = layers.Conv2D( # Global Weighted Pooling
             # width, height, channels
             filters=in_shape[2],
@@ -132,19 +133,9 @@ def gen_head(in_shape, num_classes=4):
             groups=in_shape[2],
             use_bias=False,
             kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
-            kernel_constraint=softmax_constraint(), # Apply softmax constraint
             name = "GWeP"
     )(y)
     y = layers.Flatten()(y)
-    #y = layers.GlobalAveragePooling2D()(y)
-    y = gen_dense_block(
-        dense=layers.Dense(
-            units=16,
-            kernel_regularizer=regularizers.l2(L2),
-            name = "Dense0"
-        ),
-        p_drop=P_DROP,
-    )(y)
     
     y = layers.Dense(
         units=num_classes,
@@ -162,11 +153,12 @@ model = TransferableModel(
     loss=losses.SparseCategoricalCrossentropy(from_logits=True),
     # Use Accuracy instance or string 'accuracy'
     metrics=[
-        metrics.SparseCategoricalAccuracy(name='accuracy'),
-        TPRFPR(name='ff-tpr', metric=TPRFPR.TPR, label=1),
-        TPRFPR(name='ff-fpr', metric=TPRFPR.FPR, label=1),
-        TPRFPR(name='0-tpr', metric=TPRFPR.TPR, label=0),
-        TPRFPR(name='0-fpr', metric=TPRFPR.FPR, label=0),
+            metrics.SparseCategoricalAccuracy(name='accuracy'),
+            TPRFPR(name='ff-tpr', metric=TPRFPR.TPR, label=0),
+            TPRFPR(name='ff-fpr', metric=TPRFPR.FPR, label=0),
+            TPRFPR(name='ff-compr', metric=TPRFPR.COMBINED, label=0),
+            TPRFPR(name='0-tpr', metric=TPRFPR.TPR, label=1),
+            TPRFPR(name='0-fpr', metric=TPRFPR.FPR, label=1),
     ],
     optimizer = optimizers.AdamW(
         learning_rate=LEARNING_RATE,
@@ -198,7 +190,7 @@ hist = model.fit(
     callback_kwargs={
         'save_dir': 'checkpoints',
         'reset_best_met': True, # Reset best metric for new training,
-        'monitor' : 'val_ff-tpr',
+        'monitor' : 'ff-compr',
     }
 )
 
@@ -218,6 +210,9 @@ if test is not None:
         ),
         metrics=[
             metrics.SparseCategoricalAccuracy(name='accuracy'),
+            TPRFPR(name='ff-tpr', metric=TPRFPR.TPR, label=0),
+            TPRFPR(name='ff-fpr', metric=TPRFPR.FPR, label=0),
+            TPRFPR(name='ff-compr', metric=TPRFPR.COMBINED, label=0),
             TPRFPR(name='ff-tpr', metric=TPRFPR.TPR, label=1),
             TPRFPR(name='ff-fpr', metric=TPRFPR.FPR, label=1),
         ],

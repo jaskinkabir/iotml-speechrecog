@@ -11,11 +11,11 @@ import os
 cfg = TrainingConfig(
     load_from_disk=False,
     model_name='gwep-sc',
-    p_drop = 0.2,
-    learning_rate=5e-5,
-    l2 = 2e-5,
+    p_drop = 0.25,
+    learning_rate=4e-5,
+    l2 = 1e-5,
     train_batch_size=128,
-    val_batch_size=3300,
+    val_batch_size=3500,
     checkpoint_dir='checkpoints',
     epochs=100,
 )
@@ -29,6 +29,8 @@ LEARNING_RATE = cfg.learning_rate
 MODEL_NAME = cfg.model_name
 CHECKPOINT_DIR = cfg.checkpoint_dir
 NEW_MODEL_NAME = 'gwep-cv'
+
+cfg.set_model_name(NEW_MODEL_NAME)
 
 printer = ColorPrinter(color=Colors.BLUE)
 
@@ -99,7 +101,7 @@ def gen_head(in_shape, num_classes=4):
             kernel_size=in_shape[0:2],
             padding='valid',
             groups=in_shape[2],
-            use_bias=True,
+            use_bias=False,
             kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
             name = "GWeP"
     )(y)

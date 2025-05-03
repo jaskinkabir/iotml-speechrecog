@@ -84,3 +84,11 @@ class TrainingConfig:
         else:
             self.create_config()
     
+    def set_model_name(self, model_name):
+        """
+        Set the model name and update the model directory.
+        """
+        self.model_name = model_name
+        self.model_dir = os.path.join(self.checkpoint_dir, self.model_name)
+        self.config_path = os.path.join(self.checkpoint_dir, f'{self.model_name}_traincfg.json')
+        self.create_config()
