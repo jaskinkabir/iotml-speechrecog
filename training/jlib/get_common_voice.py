@@ -197,11 +197,13 @@ def combine_cv_sc(
     sc_only_silence = sc_only_silence.map(lambda x, y: (x, 'silence'), num_parallel_calls=tf.data.AUTOTUNE)
     
     total_unknown = cv_unknown.concatenate(sc_without_silence)
+
     total_unknown = total_unknown.shuffle(1000)
     total_unknown = total_unknown.take(num_unknowns)
     
     silence_dataset = cv_silence.concatenate(sc_only_silence)
     silence_dataset = silence_dataset.shuffle(1000)
+
     silence_dataset = silence_dataset.take(num_silences)
     
     # Combine the datasets

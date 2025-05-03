@@ -9,6 +9,7 @@ from jlib.jutils import ColorPrinter, Colors
 from jlib.trainingconfig import TrainingConfig
 from jlib.gwap import softmax_constraint
 
+
 cfg = TrainingConfig(
     load_from_disk=False,
     model_name='gwep-cv-scratch',
@@ -34,7 +35,7 @@ printer = ColorPrinter(color=Colors.BLUE)
 
 # Load datasets (these are unbatched from get_datasets using TFRecords)
 start = time.perf_counter()
-train, val, test, spec, info = get_common_voice_dataset()
+train, val, test, spec, info = get_common_voice_dataset(recompute=True)
 end_dataloading = time.perf_counter()
 printer.print(f"Dataset loading time: {end_dataloading - start:.2f} seconds")
 if train is None:
