@@ -1,12 +1,13 @@
 from jlib.jutils import ColorPrinter, Colors
 
 from tf_keras import callbacks
-
+import tf_keras
 
 import json
 import time
 import pathlib
 import os
+import tensorflow_model_optimization as tfmot
 
 
 class SaveBestMetCallback(callbacks.Callback):
@@ -26,9 +27,14 @@ class SaveBestMetCallback(callbacks.Callback):
         initial_value_threshold: float = 0.0,
         default_value: float = 0.0, # Default value if resetting or no history
         printer_color = Colors.MAGENTA,
+        model_suffix = 'keras', # Suffix for model file
+        use_quantize_scope = False, # Flag for quantization scope
     ):
         super().__init__()
+        self.model: tf_keras.Model = self.model
         self.printer = ColorPrinter(color=printer_color)
+        
+        self.use_quantize_scope = use_quantize_scope
         
         
         
@@ -44,7 +50,7 @@ class SaveBestMetCallback(callbacks.Callback):
 
         # Remove best_met_path
         # self.best_met_path = os.path.join(self.model_save_dir, 'best_met.txt')
-        self.model_path = os.path.join(self.model_save_dir, f'{model_name}.keras') 
+        self.model_path = os.path.join(self.model_save_dir, f'{model_name}.{model_suffix}') 
         self.history_path = os.path.join(self.model_save_dir, 'history.json') 
 
         # Create the model-specific directory if it doesn't exist
@@ -80,7 +86,13 @@ class SaveBestMetCallback(callbacks.Callback):
 
 
     def save_model(self):
-        self.model.save(self.model_path)
+        if self.use_quantize_scope:
+            # Save the model with quantization scope, excluding the optimizer state
+            with tfmot.quantization.keras.quantize_scope():
+                self.model.save(self.model_path, include_optimizer=False)
+        else:
+            # Save normally if not using quantization scope
+            self.model.save(self.model_path)
 
     # Remove save_best_met method
     # def save_best_met(self):

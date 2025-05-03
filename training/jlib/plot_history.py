@@ -42,42 +42,17 @@ def plot_history(
     print(f"Plot saved in 'plots' directory.")
 
 plot_history(
-    title = 'GWAP',
-    path = 'checkpoints/gwap-large/history.json',
+    title = 'gwep-transfer-sc',
+    path = 'checkpoints/gwep-transfer-sc/history.json',
     metrics = [
         'accuracy',
     ]
 )
-
 plot_history(
-    title = 'GWAP',
-    path = 'checkpoints/gwap-large/history.json',
+    title = 'gwep-transfer-sc',
+    path = 'checkpoints/gwep-transfer-sc/history.json',
     metrics = [
         'loss',
-    ]
-)
-
-plot_history(
-    title = 'GWeP',
-    path = 'checkpoints/gwap-large-nosm/history.json',
-    metrics = [
-        'accuracy',
-    ]
-)
-
-plot_history(
-    title = 'GWeP',
-    path = 'checkpoints/gwap-large-nosm/history.json',
-    metrics = [
-        'loss',
-    ]
-)
-
-plot_history(
-    title = 'Transfer CV',
-    path = 'checkpoints/gwap-large-nosm-cv/history.json',
-    metrics = [
-        'accuracy'
     ]
 )
 

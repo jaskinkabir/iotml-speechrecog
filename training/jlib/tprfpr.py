@@ -3,6 +3,7 @@ import tensorflow as tf
 class TPRFPR(metrics.Metric):
     TPR = 0
     FPR = 1
+    COMBINED = 2
     def __init__(self, name='tprfpr', metric=TPR, label=1, **kwargs):
         super().__init__(name=name, **kwargs)
         self.metric_type = metric # Renamed to avoid conflict with metrics list
@@ -61,10 +62,11 @@ class TPRFPR(metrics.Metric):
             # FPR = FP / (FP + TN)
             denominator_fpr = self.fp + self.tn
             return tf.math.divide_no_nan(self.fp, denominator_fpr)
-        else:
-            # Should not happen, but return 0 as a fallback
-            return tf.constant(0.0, dtype=self.dtype)
-
+        elif self.metric_type == self.COMBINED:
+            # Combined metric: TPR - FPR
+            tpr = tf.math.divide_no_nan(self.tp, self.tp + self.fn)
+            fpr = tf.math.divide_no_nan(self.fp, self.fp + self.tn)
+            return tpr - fpr
     def reset_state(self): # Keras standard method name
         self.tp.assign(0.0)
         self.fp.assign(0.0)

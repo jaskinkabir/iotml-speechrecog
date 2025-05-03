@@ -6,15 +6,28 @@ from jlib.classifier import TransferableModel, gen_conv_block, gen_dense_block
 from jlib.get_common_voice import get_common_voice_dataset
 import time
 from jlib.jutils import ColorPrinter, Colors
+from jlib.trainingconfig import TrainingConfig
 from jlib.gwap import softmax_constraint
 
-P_DROP = 0.25
-L2 = 2e-5
-BATCH_SIZE = 64
-VAL_BATCH_SIZE = 3178
-LEARNING_RATE = 2e-4
-EPOCHS = 150
-MODEL_NAME = 'gwep'
+
+cfg = TrainingConfig(
+    load_from_disk=False,
+    model_name='gwep-cv-scratch',
+    train_batch_size=64,
+    val_batch_size=10102 // 8,
+    p_drop=0.15,
+    l2=1e-5,
+    epochs=150,
+    learning_rate=5e-5,
+)
+
+P_DROP = cfg.p_drop
+L2 = cfg.l2
+BATCH_SIZE = cfg.train_batch_size
+VAL_BATCH_SIZE = cfg.val_batch_size
+EPOCHS = cfg.epochs
+LEARNING_RATE = cfg.learning_rate
+MODEL_NAME = cfg.model_name
 
 printer = ColorPrinter(color=Colors.BLUE)
 
@@ -112,6 +125,7 @@ def gen_backbone():
 def gen_head(in_shape, num_classes=4):
     x = layers.Input(in_shape)
     y = x
+
     y = layers.Conv2D( # Global Weighted Pooling
             # width, height, channels
             filters=in_shape[2],
@@ -120,19 +134,9 @@ def gen_head(in_shape, num_classes=4):
             groups=in_shape[2],
             use_bias=False,
             kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
-            #kernel_constraint=softmax_constraint(), # Apply softmax constraint
             name = "GWeP"
     )(y)
     y = layers.Flatten()(y)
-    #y = layers.GlobalAveragePooling2D()(y)
-    y = gen_dense_block(
-        dense=layers.Dense(
-            units=16,
-            kernel_regularizer=regularizers.l2(L2),
-            name = "Dense0"
-        ),
-        p_drop=P_DROP,
-    )(y)
     
     y = layers.Dense(
         units=num_classes,
@@ -150,11 +154,12 @@ model = TransferableModel(
     loss=losses.SparseCategoricalCrossentropy(from_logits=True),
     # Use Accuracy instance or string 'accuracy'
     metrics=[
-        metrics.SparseCategoricalAccuracy(name='accuracy'),
-        TPRFPR(name='ff-tpr', metric=TPRFPR.TPR, label=1),
-        TPRFPR(name='ff-fpr', metric=TPRFPR.FPR, label=1),
-        TPRFPR(name='0-tpr', metric=TPRFPR.TPR, label=0),
-        TPRFPR(name='0-fpr', metric=TPRFPR.FPR, label=0),
+            metrics.SparseCategoricalAccuracy(name='accuracy'),
+            TPRFPR(name='ff-tpr', metric=TPRFPR.TPR, label=0),
+            TPRFPR(name='ff-fpr', metric=TPRFPR.FPR, label=0),
+            TPRFPR(name='ff-compr', metric=TPRFPR.COMBINED, label=0),
+            TPRFPR(name='0-tpr', metric=TPRFPR.TPR, label=1),
+            TPRFPR(name='0-fpr', metric=TPRFPR.FPR, label=1),
     ],
     optimizer = optimizers.AdamW(
         learning_rate=LEARNING_RATE,
@@ -186,7 +191,7 @@ hist = model.fit(
     callback_kwargs={
         'save_dir': 'checkpoints',
         'reset_best_met': True, # Reset best metric for new training,
-        'monitor' : 'val_ff-tpr',
+        'monitor' : 'ff-compr',
     }
 )
 
@@ -206,6 +211,9 @@ if test is not None:
         ),
         metrics=[
             metrics.SparseCategoricalAccuracy(name='accuracy'),
+            TPRFPR(name='ff-tpr', metric=TPRFPR.TPR, label=0),
+            TPRFPR(name='ff-fpr', metric=TPRFPR.FPR, label=0),
+            TPRFPR(name='ff-compr', metric=TPRFPR.COMBINED, label=0),
             TPRFPR(name='ff-tpr', metric=TPRFPR.TPR, label=1),
             TPRFPR(name='ff-fpr', metric=TPRFPR.FPR, label=1),
         ],

@@ -1,19 +1,26 @@
 from jlib.classifier import TransferableModel
-from jlib.gen_full_dataset import get_datasets
+from jlib.get_common_voice import get_common_voice_dataset
 from tf_keras import optimizers, losses, metrics
 import time
 from jlib.jutils import ColorPrinter, Colors
+from jlib.trainingconfig import TrainingConfig
+from jlib.tprfpr import TPRFPR
 import json
 import os
 
-P_DROP = 0.2
-L2 = 1e-5
-BATCH_SIZE = 128
-VAL_BATCH_SIZE = 10102 // 4 # Entire Dataset
-LEARNING_RATE = 1e-4
-EPOCHS = 150
-MODEL_NAME = 'gwap-large-nosm'
-CHECKPOINT_DIR = 'training/checkpoints' # Base directory for all checkpoints
+cfg = TrainingConfig(
+    load_from_disk=True,
+    model_name='gwep-cv',
+)
+
+P_DROP = cfg.p_drop
+L2 = cfg.l2 * 1.1
+BATCH_SIZE = cfg.train_batch_size
+VAL_BATCH_SIZE = cfg.val_batch_size
+EPOCHS = 200
+LEARNING_RATE = cfg.learning_rate * 0.1
+MODEL_NAME = cfg.model_name
+CHECKPOINT_DIR = cfg.checkpoint_dir
 
 printer = ColorPrinter(color=Colors.BLUE)
 
@@ -21,7 +28,7 @@ printer = ColorPrinter(color=Colors.BLUE)
 
 # Load datasets (these are unbatched from get_datasets using TFRecords)
 start = time.perf_counter()
-train, val, test, spec, info = get_datasets()
+train, val, test, spec, info = get_common_voice_dataset()
 end_dataloading = time.perf_counter()
 printer.print(f"Dataset loading time: {end_dataloading - start:.2f} seconds")
 if train is None:
@@ -74,11 +81,12 @@ try:
     model = TransferableModel.from_dir(
         checkpoint_dir=CHECKPOINT_DIR, # Pass the base directory
         model_name=MODEL_NAME,    # Pass the specific model name
-        optimizer=optimizers.Adam(learning_rate=LEARNING_RATE),
+        optimizer=optimizers.AdamW(learning_rate=LEARNING_RATE),
         loss=losses.SparseCategoricalCrossentropy(from_logits=True),
         metrics=[
             metrics.SparseCategoricalAccuracy(name='accuracy'),
-            metrics.SparseCategoricalCrossentropy(name='loss'),
+            TPRFPR(name='ff-tpr', metric=TPRFPR.TPR, label=1),
+            TPRFPR(name='ff-fpr', metric=TPRFPR.FPR, label=1),
         ],
     )
     printer.print(f"Successfully loaded model '{MODEL_NAME}' from {os.path.join(CHECKPOINT_DIR, MODEL_NAME)}")

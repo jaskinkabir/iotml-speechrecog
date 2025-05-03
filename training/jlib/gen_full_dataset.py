@@ -115,9 +115,12 @@ def convert_to_specs(
     printer.print("Starting spectrogram conversion using tf.data.Dataset.map...")
     def map_fn(waveform, label):
         # waveform shape [wav_len], label shape []
-        spectrogram = _get_spectrogram(waveform)
+        spectrogram = _get_spectrogram(waveform) # Expected shape [20, 32]
         # Add channel dimension
-        spectrogram = tf.expand_dims(spectrogram, axis=-1) # Shape: [time_steps, n_channels, 1]
+        spectrogram = tf.expand_dims(spectrogram, axis=-1) # Expected Shape: [20, 32, 1]
+        # --- Add Assertion ---
+        tf.debugging.assert_equal(tf.shape(spectrogram)[-1], 1, message="Spectrogram channel dimension is not 1 in map_fn")
+        # ---------------------
         return spectrogram, label
 
 
@@ -228,12 +231,11 @@ def load_datasets(save_dir): # Keep batch_size param for potential future use, b
     # Shuffling should generally be done before batching
     # Apply shuffling here as it operates on individual elements
     printer.print("Shuffling, Caching, and Prefetching loaded datasets...")
-
     # Cache the datasets in memory after shuffling
     # If the dataset is too large for RAM, consider caching to a file:
     # train_ds = train_ds.cache(os.path.join(save_dir, 'train_cache'))
     # val_ds = val_ds.cache(os.path.join(save_dir, 'val_cache'))
-    # test_ds = test_ds.cache(os.path.join(save_dir, 'test_cache')) # Cache test set too if evaluated often
+    # test_ds = val_ds.cache(os.path.join(save_dir, 'test_cache')) # Cache test set too if evaluated often
     # Or omit .cache() if it doesn't fit even on disk cache easily.
     train_ds = train_ds.cache()
     val_ds = val_ds.cache()
