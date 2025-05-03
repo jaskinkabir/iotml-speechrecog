@@ -26,7 +26,7 @@ class QauntizedClassifier:
         model_subdir = os.path.join(checkpoint_dir, model_name)
         assert_dir(model_subdir)
         
-        model_path = os.path.join(model_subdir, f'{model_name}.keras')
+        model_path = os.path.join(model_subdir, f'{model_name}.h5')
         assert_file(model_path)
         printer.print(f"Loading model file: {model_path}")
         # Pass TPRFPR to custom_objects
@@ -80,9 +80,6 @@ class QauntizedClassifier:
         
         del loaded_model, backbone, head
         
-        for layer in model.layers:
-            if isinstance(layer, tf_keras.layers.Dropout):
-                layer.rate = p_drop
             
         
         return cls(
@@ -100,6 +97,11 @@ class QauntizedClassifier:
         self.metrics = metrics
         self.model_name = model_name
 
+        for layer in model.layers:
+            if isinstance(layer, tf_keras.layers.Dropout):
+                layer.rate = p_drop
+                printer.print(f'Setting layer {layer.name} rate to {p_drop}')
+
         self.model.compile(
             optimizer=self.optimizer,
             loss=self.loss,
@@ -114,6 +116,7 @@ class QauntizedClassifier:
         # Create the callback
         save_callback = SaveBestMetCallback(
             model_name=self.model_name, # Already handled above
+            model_suffix='h5',
             **callback_kwargs
         )
 

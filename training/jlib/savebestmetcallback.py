@@ -1,7 +1,7 @@
 from jlib.jutils import ColorPrinter, Colors
 
 from tf_keras import callbacks
-
+import tf_keras
 
 import json
 import time
@@ -31,6 +31,7 @@ class SaveBestMetCallback(callbacks.Callback):
         use_quantize_scope = False, # Flag for quantization scope
     ):
         super().__init__()
+        self.model: tf_keras.Model = self.model
         self.printer = ColorPrinter(color=printer_color)
         
         self.use_quantize_scope = use_quantize_scope
@@ -88,7 +89,7 @@ class SaveBestMetCallback(callbacks.Callback):
         if self.use_quantize_scope:
             # Save the model with quantization scope, excluding the optimizer state
             with tfmot.quantization.keras.quantize_scope():
-                self.model.save(self.model_path, save_optimizer=False)
+                self.model.save(self.model_path, include_optimizer=False)
         else:
             # Save normally if not using quantization scope
             self.model.save(self.model_path)
