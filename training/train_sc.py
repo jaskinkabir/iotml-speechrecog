@@ -11,7 +11,7 @@ from jlib.gwap import softmax_constraint
 
 cfg = TrainingConfig(
     load_from_disk=False,
-    model_name='gap-sc',
+    model_name='gwep-sc',
     train_batch_size=64,
     val_batch_size=10102 // 8,
     p_drop=0.15,
@@ -54,7 +54,7 @@ else:
     except AttributeError:
         printer.print("Error: Cannot determine input shape from element_spec.")
         exit()
-
+printer.print(spec)
 # printer.print(f"Input shape for model: {input_shape}")
 # printer.print(f"Train element spec: {train.element_spec}")
 # printer.print(f"Validation element spec: {val.element_spec}")
@@ -121,7 +121,7 @@ def gen_backbone():
     )(y)
     return models.Model(inputs=x, outputs=y, name='Backbone')
 
-def gen_head(in_shape, num_classes=4):
+def gen_head(in_shape, num_classes=12):
     x = layers.Input(in_shape)
     y = x
 
