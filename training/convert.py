@@ -14,10 +14,12 @@ base_path = 'checkpoints/gwep-cv/gwep-cv.keras'
 printer = ColorPrinter(color=Colors.MAGENTA)
 
 with tfmot.quantization.keras.quantize_scope():
-  model: tf_keras.models.Model = tf_keras.models.load_model(base_path, compile=False)
+  model: tf_keras.models.Model = tf_keras.models.load_model(qat_path, compile=False)
 model.summary(expand_nested=True)
 
-_, val, _, _, _ = get_common_voice_dataset()
+_, val, _, spec, _ = get_common_voice_dataset()
+
+printer.print(spec)
 
 def representative_data_gen():
   for input_value, _ in val.batch(1):
@@ -27,8 +29,8 @@ converter = tf.lite.TFLiteConverter.from_keras_model(model)
 converter.optimizations = [tf.lite.Optimize.DEFAULT]
 converter.representative_dataset = representative_data_gen
 converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
-converter.inference_input_type = tf.uint8
-converter.inference_output_type = tf.uint8  
+converter.inference_input_type = tf.int8
+converter.inference_output_type = tf.int8  
 tflite_quant_model = converter.convert()
 # Save the TFLite model
 with open("model.tflite", "wb") as f:
@@ -56,22 +58,16 @@ i_zero_point = i_quant['zero_points'][0]
 num_correct_samples = 0
 num_total_samples   = len(list(val))
 
-# Metrics for label 0 (firefox)
-tp_0 = 0
-tn_0 = 0
-fp_0 = 0
-fn_0 = 0
-
-# Metrics for label 1 (zero)
-tp_1 = 0
-tn_1 = 0
-fp_1 = 0
-fn_1 = 0
 
 
-for i_value, o_value in val.batch(1):
+
+
+predictions = np.zeros(num_total_samples, dtype=np.int32)
+ground_truth = np.zeros(num_total_samples, dtype=np.int32)
+
+for i, (i_value, o_value) in enumerate(val.batch(1)):
   i_value = (i_value / i_scale) + i_zero_point
-  i_value = tf.cast(i_value, dtype=tf.uint8)
+  i_value = tf.cast(i_value, dtype=tf.int8)
   interpreter.set_tensor(i_details["index"], i_value)
   interpreter.invoke()
   o_pred = interpreter.get_tensor(o_details["index"])
@@ -79,24 +75,23 @@ for i_value, o_value in val.batch(1):
   
   o_pred_label = tf.argmax(o_pred, axis=1).numpy()[0] # Get the single predicted label
   o_value_label = o_value.numpy()[0] # Get the single true label
+  
+  predictions[i] = o_pred_label
+  ground_truth[i] = o_value_label
+  
+# Metrics for label 0 (firefox)
+tp_0 = np.sum((predictions == 0) & (ground_truth == 0))
+tn_0 = np.sum((predictions != 0) & (ground_truth != 0))
+fp_0 = np.sum((predictions == 0) & (ground_truth != 0))
+fn_0 = np.sum((predictions != 0) & (ground_truth == 0))
 
-  num_correct_samples += (o_value_label == o_pred_label)
+# Metrics for label 1 (zero)
+tp_1 = np.sum((predictions == 1) & (ground_truth == 1))
+tn_1 = np.sum((predictions != 1) & (ground_truth != 1))
+fp_1 = np.sum((predictions == 1) & (ground_truth != 1))
+fn_1 = np.sum((predictions != 1) & (ground_truth == 1))
 
-  # Update metrics based on true label (o_value_label) and predicted label (o_pred_label)
-  if o_value_label == 0: # True label is firefox
-    if o_pred_label == 0: # Predicted firefox
-      tp_0 += 1
-      tn_1 += 1
-    else: # Predicted zero
-      fn_0 += 1
-      fp_1 += 1
-  elif o_value_label == 1: # True label is zero
-    if o_pred_label == 1: # Predicted zero
-      tp_1 += 1
-      tn_0 += 1
-    else: # Predicted firefox
-      fn_1 += 1
-      fp_0 += 1
+num_correct_samples = np.sum(predictions == ground_truth)
 
 
 # Calculate metrics for label 0 (firefox)
