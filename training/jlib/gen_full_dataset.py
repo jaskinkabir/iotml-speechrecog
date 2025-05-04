@@ -108,6 +108,7 @@ def convert_to_specs(
             num_channels=n_channels,
             window_size=window_size_ms,
             window_step=window_stride_ms,
+            out_type=tf.float32,
         )
         # Output shape [time_steps, n_channels]
         return spectrogram

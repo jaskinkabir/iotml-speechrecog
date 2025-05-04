@@ -32,13 +32,13 @@ load_model = QauntizedClassifier.from_dir if requantize else QauntizedClassifier
 cfg = TrainingConfig(
     load_from_disk=False,
     model_name='gwep-cv-quant',
-    p_drop=0.25,
-    learning_rate=2e-5,
-    l2=1e-5,
+    p_drop=0.3,
+    learning_rate=1e-5,
+    l2=3e-5,
     train_batch_size=128,
     val_batch_size=2048,
     checkpoint_dir='checkpoints',
-    epochs=100,
+    epochs=50,
 )
 
 MODEL_NAME = 'gwep-cv' if requantize else cfg.model_name
@@ -91,6 +91,6 @@ hist = model.fit(
     }
 )
 
-eval_hist = model.model.evaluate(val)
-printer.print(f"QAT Evaluation results:", return_dict=True)
+eval_hist = model.model.evaluate(val, return_dict=True)
+printer.print(f"QAT Evaluation results:")
 pprint(eval_hist)

@@ -127,6 +127,14 @@ class QauntizedClassifier:
         """
         Fit the model.
         """
+        # early_stop = tf_keras.callbacks.EarlyStopping(
+        #     monitor=callback_kwargs['monitor'],
+        #     patience=5,
+        #     verbose=2,
+        #     mode='max',
+        #     restore_best_weights=True
+        # )
+        
         # Create the callback
         save_callback = SaveBestMetCallback(
             model_name=self.model_name, # Already handled above
