@@ -1,4 +1,8 @@
+cv-corpus-7.0-singleword/
 data/
+data_uint16/
+data_uint16/*
+data*/
 __pyache__/
 *.pyc
 *.pyo
