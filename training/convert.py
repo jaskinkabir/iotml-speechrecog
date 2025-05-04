@@ -27,8 +27,8 @@ converter = tf.lite.TFLiteConverter.from_keras_model(model)
 converter.optimizations = [tf.lite.Optimize.DEFAULT]
 converter.representative_dataset = representative_data_gen
 converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
-converter.inference_input_type = tf.int8
-converter.inference_output_type = tf.int8  
+converter.inference_input_type = tf.uint8
+converter.inference_output_type = tf.uint8  
 tflite_quant_model = converter.convert()
 # Save the TFLite model
 with open("model.tflite", "wb") as f:
@@ -71,13 +71,11 @@ fn_1 = 0
 
 for i_value, o_value in val.batch(1):
   i_value = (i_value / i_scale) + i_zero_point
-  i_value = tf.cast(i_value, dtype=tf.int8)
+  i_value = tf.cast(i_value, dtype=tf.uint8)
   interpreter.set_tensor(i_details["index"], i_value)
   interpreter.invoke()
   o_pred = interpreter.get_tensor(o_details["index"])
-  # Dequantize output
-  o_scale, o_zero_point = o_details['quantization']
-  o_pred = (o_pred.astype(np.float32) - o_zero_point) * o_scale
+
   
   o_pred_label = tf.argmax(o_pred, axis=1).numpy()[0] # Get the single predicted label
   o_value_label = o_value.numpy()[0] # Get the single true label
