@@ -85,8 +85,8 @@ try:
         loss=losses.SparseCategoricalCrossentropy(from_logits=True),
         metrics=[
             metrics.SparseCategoricalAccuracy(name='accuracy'),
-            TPRFPR(name='ff-tpr', metric=TPRFPR.TPR, label=1),
-            TPRFPR(name='ff-fpr', metric=TPRFPR.FPR, label=1),
+            TPRFPR(name='ff-tpr', metric=TPRFPR.TPR, label=0), # Corrected label to 0
+            TPRFPR(name='ff-fpr', metric=TPRFPR.FPR, label=0), # Corrected label to 0
         ],
         p_drop = P_DROP, # Pass dropout rate
     )
