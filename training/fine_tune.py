@@ -11,7 +11,7 @@ import os
 cfg = TrainingConfig(
     load_from_disk=False,
     model_name='gwep-sc',
-    p_drop = 0.25,
+    p_drop = 0.2,
     learning_rate=5e-5,
     l2 = 1e-5,
     train_batch_size=128,

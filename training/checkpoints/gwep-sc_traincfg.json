@@ -4,7 +4,7 @@
     "teacher_name": "default_teacher",
     "train_batch_size": 128,
     "val_batch_size": 3500,
-    "p_drop": 0.25,
+    "p_drop": 0.2,
     "l2": 1e-05,
     "epochs": 100,
     "learning_rate": 5e-05,
