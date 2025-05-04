@@ -11,8 +11,8 @@ import os
 cfg = TrainingConfig(
     load_from_disk=False,
     model_name='gwep-sc',
-    p_drop = 0.27,
-    learning_rate=3e-5,
+    p_drop = 0.25,
+    learning_rate=5e-5,
     l2 = 1e-5,
     train_batch_size=128,
     val_batch_size=3500,
@@ -90,6 +90,7 @@ model.model_name = NEW_MODEL_NAME
 for layer in model.model.layers:
     if isinstance(layer, layers.Dropout):
         layer.rate = P_DROP
+        printer.print(f"")
 
 
 def gen_head(in_shape, num_classes=4):
@@ -167,5 +168,5 @@ if test is not None:
     # If test_ds.cache().prefetch() was added in load_datasets, this can be removed too.
     # Assuming test_ds.prefetch() was added in load_datasets:
     test = test.batch(VAL_BATCH_SIZE)
-    test_loss, test_acc = model.evaluate(test)
+    test_loss, test_acc = model.model.evaluate(test)
     printer.print(f"Test Loss: {test_loss}, Test Accuracy: {test_acc}")
