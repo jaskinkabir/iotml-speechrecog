@@ -11,7 +11,7 @@ from jlib.gwap import softmax_constraint
 
 cfg = TrainingConfig(
     load_from_disk=False,
-    model_name='gap-sc',
+    model_name='gwep-sc',
     train_batch_size=64,
     val_batch_size=10102 // 8,
     p_drop=0.15,
@@ -54,7 +54,7 @@ else:
     except AttributeError:
         printer.print("Error: Cannot determine input shape from element_spec.")
         exit()
-
+printer.print(spec)
 # printer.print(f"Input shape for model: {input_shape}")
 # printer.print(f"Train element spec: {train.element_spec}")
 # printer.print(f"Validation element spec: {val.element_spec}")
@@ -125,15 +125,17 @@ def gen_head(in_shape, num_classes=12):
     x = layers.Input(in_shape)
     y = x
 
-    y = layers.GlobalAveragePooling2D()(y)
-    y = gen_dense_block(
-        dense=layers.Dense(
-            units=32,
-            kernel_regularizer=regularizers.l2(L2),
-            name = "Dense0"
-        ),
-        p_drop=P_DROP,
+    y = layers.Conv2D( # Global Weighted Pooling
+            # width, height, channels
+            filters=in_shape[2],
+            kernel_size=in_shape[0:2],
+            padding='valid',
+            groups=in_shape[2],
+            use_bias=False,
+            kernel_regularizer=regularizers.l2(L2), # Add L2 regularization
+            name = "GWeP"
     )(y)
+    y = layers.Flatten()(y)
     
     y = layers.Dense(
         units=num_classes,
