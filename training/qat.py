@@ -33,7 +33,7 @@ cfg = TrainingConfig(
     load_from_disk=False,
     model_name='gwep-cv-quant',
     p_drop=0.25,
-    learning_rate=1e-5,
+    learning_rate=2e-5,
     l2=1e-5,
     train_batch_size=128,
     val_batch_size=2048,
@@ -47,7 +47,7 @@ printer.print(f"Loading model: {MODEL_NAME}")
 model = load_model(
     checkpoint_dir=cfg.checkpoint_dir,
     model_name=MODEL_NAME,
-    optimizer=tf_keras.optimizers.AdamW(learning_rate=1e-4),
+    optimizer=tf_keras.optimizers.AdamW(learning_rate=cfg.learning_rate),
     loss=tf_keras.losses.SparseCategoricalCrossentropy(from_logits=True, name='loss'),
     metrics=[
         tf_keras.metrics.SparseCategoricalAccuracy(name='accuracy'),
@@ -57,6 +57,8 @@ model = load_model(
         TPRFPR(name='0-tpr', metric=TPRFPR.TPR, label=1),
         TPRFPR(name='0-fpr', metric=TPRFPR.FPR, label=1),
     ],
+    p_drop = cfg.p_drop,
+    l2 = cfg.l2,
 )
 
 printer.print(f"Model loaded: {model.model_name}")
@@ -64,13 +66,9 @@ model.model.summary(expand_nested=True)
 
 train, val, _, _, _ = get_common_voice_dataset(recompute=False, save=True, count=True)
 
-train: tf.data.Dataset = train.batch(cfg.train_batch_size, num_parallel_calls=tf.data.AUTOTUNE).prefetch(buffer_size=tf.data.AUTOTUNE)
-val: tf.data.Dataset = val.batch(cfg.val_batch_size, num_parallel_calls=tf.data.AUTOTUNE).prefetch(buffer_size=tf.data.AUTOTUNE)
+train: tf.data.Dataset = train.batch(cfg.train_batch_size, num_parallel_calls=tf.data.AUTOTUNE)#.prefetch(buffer_size=tf.data.AUTOTUNE)
+val: tf.data.Dataset = val.batch(cfg.val_batch_size, num_parallel_calls=tf.data.AUTOTUNE)#.prefetch(buffer_size=tf.data.AUTOTUNE)
 
-
-hist = model.model.evaluate(val)
-printer.print(f"Evaluation results:")
-pprint(hist)
 
 # Fine Tune
 
@@ -94,5 +92,5 @@ hist = model.fit(
 )
 
 eval_hist = model.model.evaluate(val)
-printer.print(f"QAT Evaluation results:")
+printer.print(f"QAT Evaluation results:", return_dict=True)
 pprint(eval_hist)

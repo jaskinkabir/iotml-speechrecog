@@ -88,6 +88,7 @@ try:
             TPRFPR(name='ff-tpr', metric=TPRFPR.TPR, label=1),
             TPRFPR(name='ff-fpr', metric=TPRFPR.FPR, label=1),
         ],
+        p_drop = P_DROP, # Pass dropout rate
     )
     printer.print(f"Successfully loaded model '{MODEL_NAME}' from {os.path.join(CHECKPOINT_DIR, MODEL_NAME)}")
 

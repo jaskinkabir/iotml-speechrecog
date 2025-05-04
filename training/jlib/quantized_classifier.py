@@ -5,6 +5,7 @@ import os
 from .savebestmetcallback import SaveBestMetCallback
 import tensorflow_model_optimization as tfmot
 from .tprfpr import TPRFPR # Import TPRFPR
+import numpy as np
 
 printer = ColorPrinter(color=Colors.MAGENTA)
 
@@ -18,6 +19,8 @@ class QauntizedClassifier:
         optimizer: tf_keras.optimizers.Optimizer,
         loss: tf_keras.losses.Loss,
         metrics = None,
+        p_drop = 0.0,
+        l2 = 1e-6
     ):
         """
         Load a model from a directory. Assumes model files are in model_dir/model_name/
@@ -41,6 +44,8 @@ class QauntizedClassifier:
             loss=loss,           # Pass loss
             metrics=metrics,     # Pass metrics
             model_name = model_name, # Pass model_name to the constructor
+            p_drop = p_drop, # Pass dropout rate,
+            l2 = l2
         )
     @classmethod
     def from_dir(
@@ -50,7 +55,8 @@ class QauntizedClassifier:
         optimizer: tf_keras.optimizers.Optimizer,
         loss: tf_keras.losses.Loss,
         metrics = None,
-        p_drop = 0.0
+        p_drop = 0.0,
+        l2 = 1e-6
     ):
         """
         Load a model from a directory. Assumes model files are in model_dir/model_name/
@@ -88,9 +94,11 @@ class QauntizedClassifier:
             loss=loss, 
             metrics=metrics, 
             model_name = model_name,
+            p_drop = p_drop, # Pass dropout rate
+            l2 = l2,         # Pass L2 regularization
         )
 
-    def __init__(self, model, optimizer, loss, metrics, model_name):
+    def __init__(self, model, optimizer, loss, metrics, model_name, p_drop, l2):
         self.model: tf_keras.Model = model
         self.optimizer = optimizer
         self.loss = loss
@@ -98,9 +106,15 @@ class QauntizedClassifier:
         self.model_name = model_name
 
         for layer in model.layers:
-            if isinstance(layer, tf_keras.layers.Dropout):
-                layer.rate = p_drop
-                printer.print(f'Setting layer {layer.name} rate to {p_drop}')
+            for layer in layer.layers:
+                if hasattr(layer, 'submodules'):
+                    for sublayer in layer.submodules:
+                        if hasattr(sublayer, 'rate'):
+                            sublayer.rate = p_drop
+                            printer.print(f"Set dropout rate to {p_drop} for layer {sublayer.name}")
+                        if hasattr(sublayer, 'kernel_regularizer') and hasattr(sublayer.kernel_regularizer, 'l2'):
+                            sublayer.kernel_regularizer.l2 = l2#np.array(l2, dtype=np.float32)
+                            printer.print(f"Set L2 regularization to {l2} for layer {sublayer.name}")
 
         self.model.compile(
             optimizer=self.optimizer,
