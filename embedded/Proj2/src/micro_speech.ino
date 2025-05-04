@@ -76,16 +76,18 @@ void setup() {
   if (micro_op_resolver.AddDepthwiseConv2D() != kTfLiteOk) {
     return;
   }
-  if (micro_op_resolver.AddFullyConnected() != kTfLiteOk) {
+  if (micro_op_resolver.AddConv2D() != kTfLiteOk) {
     return;
   }
-  if (micro_op_resolver.AddSoftmax() != kTfLiteOk) {
+  if (micro_op_resolver.AddFullyConnected() != kTfLiteOk) {
     return;
   }
   if (micro_op_resolver.AddReshape() != kTfLiteOk) {
     return;
   }
-
+  if (micro_op_resolver.AddMaxPool2D() != kTfLiteOk) {
+    return;
+  }
   // Build an interpreter to run the model with.
   static tflite::MicroInterpreter static_interpreter(
       model, micro_op_resolver, tensor_arena, kTensorArenaSize);

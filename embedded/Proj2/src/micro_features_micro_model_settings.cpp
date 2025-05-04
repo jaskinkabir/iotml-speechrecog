@@ -16,8 +16,8 @@ limitations under the License.
 #include "micro_features_micro_model_settings.h"
 
 const char* kCategoryLabels[kCategoryCount] = {
+    "FireFox",
+    "Zero",
     "silence",
     "unknown",
-    "yes",
-    "no",
 };

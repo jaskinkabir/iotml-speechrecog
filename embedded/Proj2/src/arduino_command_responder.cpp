@@ -52,9 +52,9 @@ void RespondToCommand(int32_t current_time, const char* found_command,
     digitalWrite(LEDG, HIGH);
     digitalWrite(LEDB, HIGH);
 
-    if (found_command[0] == 'y') {
+    if (found_command[0] == 'F') {
       digitalWrite(LEDG, LOW);  // Green for yes
-    } else if (found_command[0] == 'n') {
+    } else if (found_command[0] == 'Z') {
       digitalWrite(LEDR, LOW);  // Red for no
     } else if (found_command[0] == 'u') {
       digitalWrite(LEDB, LOW);  // Blue for unknown
