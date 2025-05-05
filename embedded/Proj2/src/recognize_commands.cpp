@@ -18,6 +18,7 @@ limitations under the License.
 #include <limits>
 
 #undef DEBUG_MICRO_SPEECH
+#define DEBUG_MICRO_SPEECH 1
 
 RecognizeCommands::RecognizeCommands(int32_t average_window_duration_ms,
                                      uint8_t detection_threshold,

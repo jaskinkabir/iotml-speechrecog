@@ -41,24 +41,28 @@ void RespondToCommand(int32_t current_time, const char* found_command,
     digitalWrite(LEDG, HIGH);
     digitalWrite(LEDB, HIGH);
     is_initialized = true;
+    MicroPrintf("LEDs initialized.");
   }
   static int32_t last_command_time = 0;
   static int count = 0;
 
   if (is_new_command) {
+  //  if (1) {
     MicroPrintf("Heard %s (%d) @%dms", found_command, score, current_time);
     // If we hear a command, light up the appropriate LED
     digitalWrite(LEDR, HIGH);
     digitalWrite(LEDG, HIGH);
     digitalWrite(LEDB, HIGH);
 
-    if (found_command[0] == 'F') {
+    if (found_command[0] == 'f') {
       digitalWrite(LEDG, LOW);  // Green for yes
-    } else if (found_command[0] == 'Z') {
+    } else if (found_command[0] == 'z') {
       digitalWrite(LEDR, LOW);  // Red for no
     } else if (found_command[0] == 'u') {
       digitalWrite(LEDB, LOW);  // Blue for unknown
-    } else {
+    } else if (found_command[0] == 's') {
+      digitalWrite(LEDR, LOW);
+      digitalWrite(LEDB, LOW); // Purple for silence
       // silence
     }
 

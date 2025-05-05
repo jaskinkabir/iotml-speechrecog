@@ -28,7 +28,7 @@ limitations under the License.
 #include "tensorflow/lite/micro/system_setup.h"
 #include "tensorflow/lite/schema/schema_generated.h"
 
-#undef PROFILE_MICRO_SPEECH
+// #undef PROFILE_MICRO_SPEECH
 
 // Globals, used for compatibility with Arduino-style sketches.
 namespace {
@@ -42,15 +42,34 @@ int32_t previous_time = 0;
 // Create an area of memory to use for input, output, and intermediate arrays.
 // The size of this will depend on the model you're using, and may need to be
 // determined by experimentation.
-constexpr int kTensorArenaSize = 10 * 1024;
+constexpr int kTensorArenaSize = 128 * 1024;
 // Keep aligned to 16 bytes for CMSIS
 alignas(16) uint8_t tensor_arena[kTensorArenaSize];
 int8_t feature_buffer[kFeatureElementCount];
 int8_t* model_input_buffer = nullptr;
 }  // namespace
 
+int argmax(int8_t* scores, int size) {
+  int max_index = 0;
+  int8_t max_value = scores[0];
+  for (int i = 1; i < size; ++i) {
+    if (scores[i] > max_value) {
+      max_value = scores[i];
+      max_index = i;
+    }
+  }
+  return max_index;
+}
+
 // The name of this function is important for Arduino compatibility.
 void setup() {
+  delay(1000);
+  Serial.begin(115200);
+  while (!Serial) {
+    delay(10);  // Wait for serial port to connect. Needed for native USB port only
+  }
+  Serial.println("Starting up...");
+  MicroPrintf("Initializing...");
   tflite::InitializeTarget();
 
   // Map the model into a usable data structure. This doesn't involve any
@@ -72,7 +91,7 @@ void setup() {
   //
   // tflite::AllOpsResolver resolver;
   // NOLINTNEXTLINE(runtime-global-variables)
-  static tflite::MicroMutableOpResolver<4> micro_op_resolver;
+  static tflite::MicroMutableOpResolver<9> micro_op_resolver;
   if (micro_op_resolver.AddDepthwiseConv2D() != kTfLiteOk) {
     return;
   }
@@ -86,6 +105,18 @@ void setup() {
     return;
   }
   if (micro_op_resolver.AddMaxPool2D() != kTfLiteOk) {
+    return;
+  }
+  if (micro_op_resolver.AddQuantize() != kTfLiteOk) {
+    return;
+  }
+  if (micro_op_resolver.AddShape() != kTfLiteOk) {
+    return;
+  }
+  if (micro_op_resolver.AddStridedSlice() != kTfLiteOk) {
+    return;
+  }
+  if (micro_op_resolver.AddPack() != kTfLiteOk) {
     return;
   }
   // Build an interpreter to run the model with.
@@ -102,11 +133,36 @@ void setup() {
 
   // Get information about the memory area to use for the model's input.
   model_input = interpreter->input(0);
-  if ((model_input->dims->size != 2) || (model_input->dims->data[0] != 1) ||
-      (model_input->dims->data[1] !=
-       (kFeatureSliceCount * kFeatureSliceSize)) ||
-      (model_input->type != kTfLiteInt8)) {
-    MicroPrintf("Bad input tensor parameters in model");
+  if (model_input->dims->size != 4) {
+    MicroPrintf("Bad input tensor: dims->size is not 3");
+    MicroPrintf("model_input->dims->size: %d", model_input->dims->size);
+    return;
+  }
+  if (model_input->dims->data[0] != 1) {
+    MicroPrintf("Bad input tensor: dims->data[0] is not 1");
+    MicroPrintf("model_input->dims->data[0]: %d", model_input->dims->data[0]);
+    return;
+  }
+  if (model_input->dims->data[1] != kFeatureSliceCount) {
+    MicroPrintf("Bad input tensor: dims->data[1] is not %d",
+                kFeatureSliceCount);
+    MicroPrintf("model_input->dims->data[1]: %d", model_input->dims->data[1]);
+    return;
+  }
+  if (model_input->dims->data[2] != kFeatureSliceSize) {
+    MicroPrintf("Bad input tensor: dims->data[2] is not %d",
+                kFeatureSliceSize);
+    MicroPrintf("model_input->dims->data[2]: %d", model_input->dims->data[2]);
+    return;
+  }
+  if (model_input->dims->data[3] != 1) {
+    MicroPrintf("Bad input tensor: dims->data[3] is not 1");
+    MicroPrintf("model_input->dims->data[3]: %d", model_input->dims->data[3]);
+    return;
+  }
+  if (model_input->type != kTfLiteInt8) {
+    MicroPrintf("Bad input tensor: type is not kTfLiteInt8");
+    MicroPrintf("model_input->type: %d", model_input->type);
     return;
   }
   model_input_buffer = model_input->data.int8;
@@ -131,17 +187,17 @@ void setup() {
   }
 
   MicroPrintf("Initialization complete");
+  Serial.println("Listening...");
 }
+
 
 // The name of this function is important for Arduino compatibility.
 void loop() {
-#ifdef PROFILE_MICRO_SPEECH
   const uint32_t prof_start = millis();
   static uint32_t prof_count = 0;
   static uint32_t prof_sum = 0;
   static uint32_t prof_min = std::numeric_limits<uint32_t>::max();
   static uint32_t prof_max = 0;
-#endif  // PROFILE_MICRO_SPEECH
 
   // Fetch the spectrogram for the current time.
   const int32_t current_time = LatestAudioTimestamp();
@@ -173,10 +229,38 @@ void loop() {
 
   // Obtain a pointer to the output tensor
   TfLiteTensor* output = interpreter->output(0);
+
+  int max_index = 0;
+  for (int i = 0; i < kCategoryCount; i++) {
+    if (output->data.int8[i] > output->data.int8[max_index]) {
+      max_index = i;
+    }
+  }
+
+  const char * label = kCategoryLabels[max_index];
+
+  // Print the recognized label
+  Serial.print("Recognized: ");
+  Serial.print(label);
+  Serial.print(" (");
+  Serial.print(output->data.int8[max_index]);
+  Serial.println(") ");
+  return;
+
+
+  // print the probabiliy scores
+  // Serial.print("Scores: ");
+  // for (int i = 0; i < kCategoryCount; i++) {
+  //   Serial.print(output->data.int8[i]);
+  //   Serial.print(" ");
+  // }
+  // Serial.println("");
+
+
   // Determine whether a command was recognized based on the output of inference
   const char* found_command = nullptr;
   uint8_t score = 0;
-  bool is_new_command = false;
+  bool is_new_command = true;
   TfLiteStatus process_status = recognizer->ProcessLatestResults(
       output, current_time, &found_command, &score, &is_new_command);
   if (process_status != kTfLiteOk) {
@@ -188,7 +272,7 @@ void loop() {
   // own function for a real application.
   RespondToCommand(current_time, found_command, score, is_new_command);
 
-#ifdef PROFILE_MICRO_SPEECH
+
   const uint32_t prof_end = millis();
   if (++prof_count > 10) {
     uint32_t elapsed = prof_end - prof_start;
@@ -204,5 +288,4 @@ void loop() {
                   prof_sum / prof_count);
     }
   }
-#endif  // PROFILE_MICRO_SPEECH
 }
