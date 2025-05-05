@@ -35,6 +35,7 @@ class SaveBestMetCallback(callbacks.Callback):
         self.printer = ColorPrinter(color=printer_color)
         
         self.use_quantize_scope = use_quantize_scope
+        self.model_suffix = model_suffix
         
         
         
@@ -86,23 +87,28 @@ class SaveBestMetCallback(callbacks.Callback):
 
 
     def save_model(self):
+        """Saves the model to the specified path."""
+        # Ensure the directory exists
+        os.makedirs(os.path.dirname(self.model_path), exist_ok=True)
+
+        # --- Add this block to delete existing file ---
+        try:
+            if os.path.exists(self.model_path):
+                os.remove(self.model_path)
+                self.printer.print(f"Removed existing model file: {self.model_path}", color=Colors.YELLOW)
+        except OSError as e:
+            self.printer.print(f"Error removing existing model file {self.model_path}: {e}", color=Colors.RED)
+            # Decide if you want to proceed or stop if removal fails
+            # For now, we'll let it try saving anyway
+        # ---------------------------------------------
+        self.inclue_optimizer = False if self.model_suffix == 'h5' else None
         if self.use_quantize_scope:
-            # Save the model with quantization scope, excluding the optimizer state
             with tfmot.quantization.keras.quantize_scope():
-                self.model.save(self.model_path, include_optimizer=False)
+                self.model.save(self.model_path)
         else:
-            # Save normally if not using quantization scope
             self.model.save(self.model_path)
 
-    # Remove save_best_met method
-    # def save_best_met(self):
-    #     self.printer.print(f"Save bestmet: {self.best_met}")
-    #     with open(self.best_met_path, 'w') as f:
-    #         f.write(str(self.best_met))
-
-    # Remove read_best_met method
-    # def read_best_met(self):
-    #     # ... removed ...
+        self.printer.print(f"Saved model with {self.monitor}: {self.best_met:.4f} to {self.model_path}")
 
     def save_history(self):
         """Saves the accumulated history dictionary, including best_met, to a JSON file."""

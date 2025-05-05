@@ -7,7 +7,7 @@ import os
 from jlib.jutils import ColorPrinter, Colors, assert_dir, assert_file
 from jlib.get_common_voice import get_common_voice_dataset
 
-qat_path = 'checkpoints/gwep-cv-quant/gwep-cv-quant.h5'
+qat_path = 'checkpoints/gwep-cv-quant/gwep-cv-quant.tf'
 base_path = 'checkpoints/gwep-cv/gwep-cv.keras'
 
 
@@ -18,6 +18,9 @@ with tfmot.quantization.keras.quantize_scope():
 model.summary(expand_nested=True)
 
 _, val, _, spec, _ = get_common_voice_dataset()
+
+# squeeze inputs
+val = val.map(lambda x, y: (tf.squeeze(x, axis=-1), y))
 
 printer.print(spec)
 

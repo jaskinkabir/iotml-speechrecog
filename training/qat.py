@@ -10,6 +10,7 @@ from jlib.tprfpr import TPRFPR
 from jlib.trainingconfig import TrainingConfig
 from pprint import pprint
 
+tf_keras.backend.clear_session()
 # Configure GPU Memory Growth
 gpus = tf.config.experimental.list_physical_devices('GPU')
 if gpus:
@@ -61,17 +62,22 @@ model = load_model(
     l2 = cfg.l2,
 )
 
+
 printer.print(f"Model loaded: {model.model_name}")
 model.model.summary(expand_nested=True)
 
 train, val, _, _, _ = get_common_voice_dataset(recompute=False, save=True, count=True)
 
-train: tf.data.Dataset = train.batch(cfg.train_batch_size, num_parallel_calls=tf.data.AUTOTUNE)#.prefetch(buffer_size=tf.data.AUTOTUNE)
-val: tf.data.Dataset = val.batch(cfg.val_batch_size, num_parallel_calls=tf.data.AUTOTUNE)#.prefetch(buffer_size=tf.data.AUTOTUNE)
+train_squeezed = train.map(lambda x, y: (tf.squeeze(x, axis=-1), y))
+val_squeezed = val.map(lambda x, y: (tf.squeeze(x, axis=-1), y))
+del train,val
+
+train: tf.data.Dataset = train_squeezed.batch(cfg.train_batch_size, num_parallel_calls=tf.data.AUTOTUNE)#.prefetch(buffer_size=tf.data.AUTOTUNE)
+val: tf.data.Dataset = val_squeezed.batch(cfg.val_batch_size, num_parallel_calls=tf.data.AUTOTUNE)#.prefetch(buffer_size=tf.data.AUTOTUNE)
 
 
 # Fine Tune
-
+printer.print(f"Fine tuning model: {MODEL_NAME}")
 hist = model.fit(
     fit_kwargs={
         'x': train,
@@ -87,7 +93,8 @@ hist = model.fit(
         'save_dir': cfg.checkpoint_dir, # Pass the base directory
         'reset_best_met': True, # Keep the best metric from previous training
         'monitor' : 'val_compr',
-        'use_quantize_scope' : True
+        'use_quantize_scope' : True,
+        'model_suffix' : 'tf'
     }
 )
 

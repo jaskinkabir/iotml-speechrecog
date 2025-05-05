@@ -1,4 +1,5 @@
 import tf_keras
+import tensorflow as tf
 from tf_keras import models, layers
 from .jutils import ColorPrinter, Colors, assert_dir, assert_file
 import os
@@ -116,6 +117,15 @@ class QauntizedClassifier:
                             sublayer.kernel_regularizer.l2 = l2#np.array(l2, dtype=np.float32)
                             printer.print(f"Set L2 regularization to {l2} for layer {sublayer.name}")
 
+        arduino_input_shape = (20,32)
+        model_input_shape = (None, 20, 32, 1)
+
+        input_arduino = tf_keras.layers.Input(shape=arduino_input_shape, name='input_arduino')
+        reshape = tf_keras.layers.Reshape(target_shape=model_input_shape[1:], name='arduin_reshape')(input_arduino)
+        self.model = tf_keras.models.Model(inputs=input_arduino, outputs=self.model(reshape), name=model_name)
+        
+        
+        
         self.model.compile(
             optimizer=self.optimizer,
             loss=self.loss,
@@ -123,10 +133,13 @@ class QauntizedClassifier:
             jit_compile=True,
         )
 
-    def fit(self, callback_kwargs, fit_kwargs):
+    def fit(self, callback_kwargs: dict, fit_kwargs: dict):
         """
         Fit the model.
         """
+        
+        
+        
         # early_stop = tf_keras.callbacks.EarlyStopping(
         #     monitor=callback_kwargs['monitor'],
         #     patience=5,
@@ -138,7 +151,7 @@ class QauntizedClassifier:
         # Create the callback
         save_callback = SaveBestMetCallback(
             model_name=self.model_name, # Already handled above
-            model_suffix='h5',
+            #model_suffix='h5',
             **callback_kwargs
         )
 
