@@ -1,0 +1,51 @@
+% filepath: /home/jaskin/project-2-keyword-spotting-jkabir/report/tables.tex
+\documentclass{article}
+
+\centering
+\begin{document}
+\vspace{2cm}
+
+% Increase vertical spacing in tables
+\renewcommand{\arraystretch}{1.5}
+
+\begin{table}[h]
+    \centering
+    % Add horizontal padding to cells and ensure centering (c does centering)
+    \begin{tabular}{|@{\hspace{5pt}}c@{\hspace{5pt}}|@{\hspace{5pt}}c@{\hspace{5pt}}|@{\hspace{5pt}}c@{\hspace{5pt}}|@{\hspace{5pt}}c@{\hspace{5pt}}|}
+    \hline
+    $\frac{1}{16}$ & $\frac{1}{16}$ & $\frac{1}{16}$ & $\frac{1}{16}$ \\ \hline
+    $\frac{1}{16}$ & $\frac{1}{16}$ & $\frac{1}{16}$ & $\frac{1}{16}$ \\ \hline
+    $\frac{1}{16}$ & $\frac{1}{16}$ & $\frac{1}{16}$ & $\frac{1}{16}$ \\ \hline
+    $\frac{1}{16}$ & $\frac{1}{16}$ & $\frac{1}{16}$ & $\frac{1}{16}$ \\ \hline
+    \end{tabular}
+    \caption{Global Average Pooling Kernel}
+\end{table}
+\vspace{2cm}
+
+\begin{table}[h]
+    \centering
+    % Add horizontal padding to cells and ensure centering (c does centering)
+    \begin{tabular}{|@{\hspace{5pt}}c@{\hspace{5pt}}|@{\hspace{5pt}}c@{\hspace{5pt}}|@{\hspace{5pt}}c@{\hspace{5pt}}|@{\hspace{5pt}}c@{\hspace{5pt}}|}
+    \hline
+    $W_{1,1}$ & $W_{1,2}$ & $W_{1,3}$ & $W_{1,4}$ \\ \hline
+    $W_{2,1}$ & $W_{2,2}$ & $W_{2,3}$ & $W_{2,4}$ \\ \hline
+    $W_{3,1}$ & $W_{3,2}$ & $W_{3,3}$ & $W_{3,4}$ \\ \hline
+    $W_{4,1}$ & $W_{4,2}$ & $W_{4,3}$ & $W_{4,4}$ \\ \hline
+    \end{tabular}
+    \caption{Global Weighted Pooling Kernel}
+\end{table}
+
+
+% Temporarily change the name used for figure captions
+% filepath: /home/jaskin/project-2-keyword-spotting-jkabir/report/tables.tex
+% ...existing code...
+\renewcommand{\figurename}{Equation}
+\begin{figure}[h]
+    \centering % Center the equation
+    $$W_{i,j} = \frac{e^{W_{i,j}}}{\sum_{a,b}e^{W_{a,b}}}$$ % Simplified summation
+    \caption{Global Weighted Average Softmax} % LaTeX will add "Equation 1: "
+\end{figure}
+% Restore the default name for figure captions
+% ...existing code...
+
+\end{document}
